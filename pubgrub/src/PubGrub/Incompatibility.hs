@@ -5,11 +5,6 @@
 
 -- | Incompatibilities, the solver's only kind of knowledge, and the 'Domain'
 -- they are stated in.
---
--- The solver is written once, over a domain it knows only through 'Domain':
--- what a variable is, what its values and sets of values are, and what an
--- external fact says. Everything it is told, by the request and by the
--- provider, and everything it learns, is an t'Incompatibility'.
 module PubGrub.Incompatibility
     ( -- * The domain
       Domain (..)

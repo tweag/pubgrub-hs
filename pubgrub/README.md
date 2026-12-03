@@ -14,9 +14,7 @@ So, because app 1 depends on lib 1 or 2 and app 1 is requested, version solving 
 ```
 
 This package implements it in Haskell, once, for any domain: the things being
-solved for need not be packages, and their values need not be versions. You
-describe the domain with a type class, answer the solver's questions with a
-callback, and choose the words its explanations use.
+solved for need not be packages, and their values need not be versions.
 
 ## Using it
 
@@ -33,8 +31,8 @@ The documentation is in the package's modules:
   requests and constraints, a provider over an index of releases, merging
   facts that say the same thing, stopping repeated facts piling up,
   explanations in your own words, watching the search, releasing a lock.
-- **[`PubGrub`][front]** — how the solver sees a problem, and the reference
-  for everything the library exports.
+- **[`PubGrub`][front]** — how the solver sees a problem, and the names a
+  user normally needs.
 
 The domain of Haskell packages, over Cabal's package descriptions, is the
 [`pubgrub-cabal`][cabal] package.
