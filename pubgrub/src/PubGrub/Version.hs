@@ -1,19 +1,22 @@
 -- | Versions: a list of numbers, such as @1.2.0@, ordered component by
 -- component, for a domain whose values are versions. "PubGrub.VersionSet" is
--- the matching set type.
+-- the matching set type. 'PubGrub.Pretty.pretty' prints one as @1.2.0@; 'show'
+-- prints the expression that makes it.
 --
 -- __Trailing zeros are insignificant__: @1.2@, @1.2.0@ and @1.2.0.0@ are one
--- version, equal under 'Eq' and 'Ord'. Each keeps its spelling for display
--- ('versionNumbers'), and the comparisons read the 'normalForm', the spelling
--- with its trailing zeros dropped.
+-- version, equal under 'Eq' and 'Ord', so a bound @>=1.8.0@ admits the version
+-- spelled @1.8@. Two values that spell one version differently are one value
+-- here, so a domain that has both has to keep one.
+--
+-- Each version keeps its spelling for display ('versionNumbers'), and the
+-- comparisons read the 'normalForm', the spelling with its trailing zeros
+-- dropped.
 --
 -- An order in which @1.2 < 1.2.0@ would put room between two spellings of one
 -- version, where no version can ever be, and every set would have to carry
--- it: @>=1.2 && <1.2.0@ would be a range that looks open and holds nothing,
+-- it: @>=1.2 && \<1.2.0@ would be a range that looks open and holds nothing,
 -- which a search can only discover by asking. With trailing zeros
--- insignificant there is no such range, and a bound @>=1.8.0@ admits the
--- version spelled @1.8@, as its author means. Two values that spell one version
--- differently are one value here, so a domain that has both has to keep one.
+-- insignificant there is no such range.
 module PubGrub.Version
     ( Version
     , mkVersion
