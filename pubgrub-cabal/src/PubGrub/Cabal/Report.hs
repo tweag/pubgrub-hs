@@ -1,30 +1,31 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | The cabal domain's proofs: the standard PubGrub sentences in cabal's range
--- syntax, over the walker in "PubGrub.Report".
+-- | Printing a failed solve. 'reportConflict' takes the incompatibility of a
+-- 'PubGrub.Solver.NoSolution' and writes the proof that there is no solution,
+-- one sentence per line, in cabal's range syntax:
 --
--- 'cabalFormatter' is the domain's half of that contract: the words
--- ("PubGrub.Cabal.Report.Wording"), a pass over the tree before the walk
--- ('collapseNoInstances'), and the rules that say a step in fewer lines than
--- the PubGrub algorithm's cases would. Three of those are this package's rather
--- than the algorithm's — @samePairRun@, @wideningRun@ and 'collapseNoInstances' —
--- and each carries its soundness argument where it is defined. The two clause
--- rules the algorithm names as special cases, @chainOfTwo@ and @sharedDepender@,
--- are here too rather than in the core, because what a dependency is the core
--- does not know.
+-- > Because every version of foo depends on bar >=2.0.0 && <3 which depends on baz >=3.0.0 && <4, every version of foo requires baz >=3.0.0 && <4.
+-- > So, because baz >=1.0.0 && <2 and foo >=1.0.0 && <2 are requested, version solving failed.
 --
--- The headline above the proof is "PubGrub.Cabal.Report.Headline"'s, and the
--- wrapping and colour the driver puts over both are
--- "PubGrub.Cabal.Report.Layout"'s.
+-- 'reportHeadline' gives one or two lines to print above it. For a terminal,
+-- apply 'wrapProof' and then 'styleProof' to each, in that order: 'styleProof'
+-- recognises a continuation line by the indent 'wrapProof' gives it.
+--
+-- The rest is for changing how a proof reads. 'cabalFormatter' is the
+-- t'PubGrub.Report.Formatter' behind 'reportConflict': its words are
+-- "PubGrub.Cabal.Report.Wording", and its rules are written with
+-- "PubGrub.Cabal.Report.Rule".
 module PubGrub.Cabal.Report
-    ( cabalFormatter
-    , reportConflict
+    ( -- * Printing a failure
+      reportConflict
     , reportHeadline
-    , collapseNoInstances
-      -- * Re-exported from "PubGrub.Cabal.Report.Layout"
+      -- * For a terminal
     , wrapProof
     , styleProof
     , rangeToken
+      -- * Changing how a proof reads
+    , cabalFormatter
+    , collapseNoInstances
     ) where
 
 import           Control.Monad                  (guard)
@@ -49,6 +50,15 @@ import qualified PubGrub.Report                 as Report
 import           PubGrub.SetOps                 (isSubsetOf)
 import           PubGrub.Term                   (Term (..))
 
+-- The formatter is the words ("PubGrub.Cabal.Report.Wording"), a pass over the
+-- tree before the walk ('collapseNoInstances'), and the rules that say a step
+-- in fewer lines than the PubGrub algorithm's cases would. Three of those are
+-- this package's rather than the algorithm's, 'samePairRun', 'wideningRun' and
+-- 'collapseNoInstances', and each carries its soundness argument where it is
+-- defined. The two clause rules the algorithm names as special cases,
+-- 'chainOfTwo' and 'sharedDepender', are here too rather than in the core,
+-- because what a dependency is the core does not know.
+
 -- | The cabal domain's words and rules. The two run rules go before the
 -- algorithm's every-other-step skip because they collapse what the skip would
 -- print two facts at a time.
@@ -64,7 +74,23 @@ cabalFormatter =
 reportConflict :: Incompatibility Var -> Text
 reportConflict = Report.reportConflict cabalFormatter
 
--- | One or two lines to put above the proof: see "PubGrub.Cabal.Report.Headline".
+-- | One or two lines to print above the proof. A proof is read bottom-up: its
+-- first line is the deepest fact, and what was asked for appears only on the
+-- last. The headline says that first:
+--
+-- > No solution for a >=1 && <2: base is pinned to 5 (installed).
+-- > a >=1 && <2 needs q >=1 && <5, and no q there builds on base 5 (installed).
+--
+-- The first line names the requests the proof rests on, then the facts about
+-- this machine it rests on (its 'CauseOnlyInstalled' and 'CauseUnbuildable'
+-- leaves), each in the proof's own words. A request the derivation never uses
+-- is not named, and a constraint is never named here. The second line names
+-- the package the search gave up on, and is printed only when one step of the
+-- proof says so outright ("PubGrub.Cabal.Report.Headline" says when).
+--
+-- Neither line claims anything the proof does not: every fact named is a
+-- premise of the derivation. The lines are separated by a newline, with none
+-- at the end.
 reportHeadline :: Incompatibility Var -> Text
 reportHeadline = headline . collapseNoInstances
 

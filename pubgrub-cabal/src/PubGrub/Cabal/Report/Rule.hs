@@ -1,27 +1,31 @@
--- | The little language the reporting rules are written in.
+-- | For writing a rule of your own for
+-- 'PubGrub.Cabal.Report.cabalFormatter'; printing a failure needs nothing
+-- here. A rule is written in the vocabulary of "PubGrub.Derivation", most of
+-- which is re-exported below. This module adds the cabal domain's views of a
+-- leaf (a request, a hole, an unconditional dependency) and the operations on
+-- terms that a rule's guard uses. For a fact with no view here (a guarded
+-- dependency, an unbuildable release, an installed-only package), match on
+-- 'PubGrub.Derivation.asFact'.
 --
--- A rule is a partial function: handed a piece of the derivation tree, it
--- either fires with what it makes of that piece or declines. It is written as a
--- @do@ block in 'Maybe', in which every line does one of three things:
---
---  * __reads a view__ of the tree — 'chainStep', 'asDependency', 'runWhile' —
---    and declines if the tree is not that shape;
---  * __states a guard__ that keeps the sentence sound — @guard@ over
---    'PubGrub.SetOps.isSubsetOf', 'sameTerms' — and declines if it fails;
---  * __says the sentence__, on its last line.
---
--- A table of rules is tried in order by 'firstOf' and the first to fire wins, so
--- the order of a table is part of its meaning and is written down where the
--- table is. A rule over a pair of facts that does not care which is which is
--- wrapped in 'symmetric'.
---
--- Nothing here renders text. The views are read-only and the guards are
--- predicates, so a rule cannot change what the proof claims, only how it is
--- said; the soundness argument of each rule is made where the rule is written,
--- and this module supplies the vocabulary the argument is made in.
+-- Nothing here renders text or changes the tree. A view answers with what the
+-- tree holds, and the walker reads each line's conclusion from the step
+-- itself, so a rule cannot alter a conclusion. The premise it writes and the
+-- steps it skips are its own claim: its guard is what makes that claim true,
+-- and a rule with too weak a guard prints a proof that does not follow.
 module PubGrub.Cabal.Report.Rule
-    ( -- * Re-exported from "PubGrub.Derivation"
-      Rule
+    ( -- * Views of an external fact
+      asRequest
+    , asHole
+    , asDependency
+      -- * Terms and sets, for guards
+    , positive
+    , negative
+    , unions
+    , sameTerm
+    , sameTerms
+    , mergeFacts
+      -- * Re-exported from "PubGrub.Derivation"
+    , Rule
     , firstOf
     , symmetric
     , isDerived
@@ -33,17 +37,6 @@ module PubGrub.Cabal.Report.Rule
     , everywhere
     , nearestRoot
     , runWhile
-      -- * Views of an external fact
-    , asRequest
-    , asHole
-    , asDependency
-      -- * Views of terms
-    , positive
-    , negative
-    , unions
-    , sameTerm
-    , sameTerms
-    , mergeFacts
     ) where
 
 import           Data.Map.Strict                (Map)

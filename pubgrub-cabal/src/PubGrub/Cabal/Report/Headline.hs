@@ -1,21 +1,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | The lines above the proof: what was asked for, the facts about this
--- machine the proof rests on, and the package the search gave up on.
---
--- The proof is read bottom-up — its first line is the deepest fact and the
--- request appears only on the last — so a reader of the matterhorn proof meets
--- @hashable@ before learning that @base@ is the wall. The headline says both
--- first, in the proof's own words: the request is the seeds the proof rests on
--- ('CauseRequest'), and the walls are its world-fact leaves
--- ('CauseOnlyInstalled', 'CauseUnbuildable'), verbatim. It claims nothing the
--- proof does not: every named fact is a premise of the derivation below it.
---
---  > No solution for matterhorn ==90000.1.1: base is pinned to 4.21.0.0 (installed).
---
--- It is not a proof sentence and opens with no connective, so a count of a
--- proof's sentences by connective leaves it out — the same footing as cabal's own
--- \"Could not resolve dependencies:\" line above its own message.
+-- | The implementation of 'PubGrub.Cabal.Report.reportHeadline', which is the
+-- function to call: it absorbs the proof's holes first, as 'headline' expects.
 --
 -- == The second line
 --
@@ -52,6 +38,9 @@ import           PubGrub.Term                   (Term (..), unionTerm)
 -- | The headline of a proof whose holes have been absorbed
 -- ('PubGrub.Cabal.Report.collapseNoInstances').
 headline :: Incompatibility Var -> Text
+-- The headline is not a proof sentence and opens with no connective, so a
+-- count of a proof's sentences by connective leaves it out: the same footing
+-- as cabal's own "Could not resolve dependencies:" line above its message.
 headline root = T.concat ["No solution", forWhat, walls, ".", culprit]
   where
     forWhat = case requests of
