@@ -1,36 +1,39 @@
--- | Reading a derivation: views of the tree a failed solve hands back, over
--- any 'Domain'.
+-- | Reading the proof of a failure: the tree of causes under the
+-- incompatibility a 'PubGrub.Solver.NoSolution' carries
+-- ('PubGrub.Incompatibility.Cause'), over any 'Domain'.
 --
--- The incompatibility a failed solve ends with carries the derivation that
--- produced it ('PubGrub.Incompatibility.Cause'): a tree whose leaves are
--- external facts and whose nodes each follow from their two children.
--- Everything here reads that shape and nothing inside a fact; what a leaf
+-- 'conflictSet' answers which variables took part. Everything else is for
+-- writing a formatter's rules ("PubGrub.Report"): each view is a 'Rule', a
+-- function into 'Maybe', so that a rule of your own is one @do@ block that
+-- reads views, states guards and says a sentence. "PubGrub.Cookbook" has one.
+-- The views read the shape of the tree and nothing inside a fact: what a leaf
 -- /says/ is the domain's business.
---
--- The views are 'Rule's, functions that may decline, so that they compose in
--- one @do@ block in 'Maybe' with a renderer's own rules ("PubGrub.Report"): a
--- line reads a view, states a guard, and says a sentence.
 module PubGrub.Derivation
-    ( -- * Rules
-      Rule
+    ( -- * Which variables took part
+      conflictSet
+      -- * Rules
+      -- | A clause rule ('PubGrub.Report.clauseRules') needs 'asFact' and
+      -- usually 'symmetric'; "PubGrub.Cookbook" has one. The views of a node
+      -- and the walks below are for line rules ('PubGrub.Report.lineRules')
+      -- and for a 'PubGrub.Report.prepare' pass.
+    , Rule
     , firstOf
     , symmetric
+      -- * Views of a leaf
+    , asFact
+    , asSeed
+    , asNoValues
       -- * Views of a node
     , isDerived
     , derivedFrom
     , bothExternal
     , bothDerived
     , chainStep
-      -- * Views of a leaf
-    , asFact
-    , asSeed
-    , asNoValues
       -- * Walks
     , externals
     , everywhere
     , nearestRoot
     , runWhile
-    , conflictSet
     ) where
 
 import           Control.Applicative     ((<|>))
