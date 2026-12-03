@@ -1,14 +1,11 @@
--- | The cabal provider rule: how a package's instances are enumerated and what
--- committing to one entails, stated as incompatibilities.
+-- | The cabal provider rule: which instance of a package is offered, and what
+-- committing to it entails, stated as incompatibilities.
 --
--- A package's instances are its installed units ('UsePreInstalled', from the
--- compiler's package database) together with its source releases (lazily,
--- through a t'ReleaseSource'). After a caller's 'Preference', the choice is
--- __strict prefer-installed__: if the offered set admits an installed unit,
--- commit to the newest such unit and pin its whole transitive closure to the
--- exact units it was built against; otherwise pick the newest source release
--- that can be built here and state its dependencies, each widened to the
--- installed units and source releases its range admits.
+-- @v'PubGrub.Provider.Provider' ('mkExpand' logA preference db source)@ is the
+-- provider 'PubGrub.Solver.solve' takes. After a caller's 'Preference', the
+-- choice is __strict prefer-installed__: the newest installed unit the offered
+-- set admits, and failing that the newest source release that can be built
+-- here. 'mkExpand' has the rule in full.
 --
 -- 'mkExpand' takes its world as arguments, an installed database and a
 -- t'ReleaseSource', so the same rule runs over an in-memory world as over
@@ -21,8 +18,6 @@ module PubGrub.Cabal.Provider
       mkExpand
     , Preference
     , noPreference
-    , widenTo
-    , constrainTo
 
       -- * What it is given
     , ReleaseSource (..)
@@ -31,7 +26,14 @@ module PubGrub.Cabal.Provider
     , releaseOfStored
     , ParseError (..)
 
-      -- * Slots
+      -- * Stating the request
+      -- | The sets a 'PubGrub.Cabal.request' and a constraint are built from.
+    , widenTo
+    , constrainTo
+
+      -- * Slots: the depender ranges the rule states
+      -- | For writing another provider rule; a caller of 'mkExpand' does not
+      -- need them.
     , Slot
     , withSlots
     , slotRange
@@ -153,14 +155,11 @@ data Release = Release
 --
 -- The machine is an argument and never read here: the platform and compiler
 -- resolve the @os@\/@arch@\/@impl@ conditions, and the @pkg-config@ predicate
--- decides buildability. The flag model decides which flags stay symbolic:
--- under 'FixedFlags' every flag is its declared default and 'relAutomatic' is
--- empty; under 'FlagPackages' each automatic flag is a solver variable and the
--- guards name it. The t'Stanzas' decide whether the release's test suites and
--- benchmarks count — 'PubGrub.Cabal.Flatten.noStanzas' for a dependency, and a
--- planner's choice for a local package. A caller that keeps releases in their
--- pre-environment form goes through 'releaseOfStored' instead, which is the
--- same function over that form.
+-- decides buildability ('PkgConfigPresent'). The 'FlagModel' decides which
+-- flags stay symbolic, and the t'Stanzas' whether the release's test suites
+-- and benchmarks count: 'PubGrub.Cabal.Flatten.noStanzas' for a dependency. A
+-- caller that keeps releases as t'StoredRelease' goes through
+-- 'releaseOfStored', the same function over that form.
 releaseOf
     :: FlagModel
     -> Stanzas
@@ -172,8 +171,8 @@ releaseOf
 releaseOf model stanzas platform compiler present =
     releaseOfStored model stanzas platform compiler present . toStored
 
--- | 'releaseOf' over the pre-environment form a derived index keeps
--- ('PubGrub.Cabal.Flatten.StoredRelease'). Everything a t'Release' holds is
+-- | 'releaseOf' over a t'StoredRelease', the form a tool keeps parsed releases
+-- in ('PubGrub.Cabal.Flatten.toStored'). Everything a t'Release' holds is
 -- independent of the flag assignment, so it is derived once per release and
 -- reused for every assignment tried against it.
 releaseOfStored
@@ -228,7 +227,13 @@ data ReleaseSource m = ReleaseSource
     -- silently wrong answer from an unordered list.
     , rsReadRelease :: PackageName -> Version -> m (Either ParseError Release)
     -- ^ the reduced form of one release. Only ever called for versions
-    -- 'rsVersionsOf' reported.
+    -- 'rsVersionsOf' reported, but called __often__: 'mkExpand' keeps nothing
+    -- between calls. It reads a package's releases newest first until one can
+    -- be chosen, whether or not the offered set admits them, and for each
+    -- dependency of the chosen release it reads the neighbouring releases to
+    -- find how far the same dependency runs. So memoise the answer, a failure
+    -- included, and make a read cheaper than a parse where you can
+    -- ('releaseOfStored').
     }
 
 -- | The provider's @expand@: the whole candidate-selection and emission rule, over
@@ -650,20 +655,16 @@ mkExpand logA preference installedDb source = expand'
 
     widen = widenTo installedDb
 
--- | Widen a version range into an instance set: a dependency's declared range, or
--- a target's.
+-- | The instances of a package that a version range admits: every source
+-- release in the range, and every installed unit of the package whose
+-- version is in it. This is the set to build a 'PubGrub.Cabal.request' or a
+-- range constraint from, and what 'mkExpand' makes of each dependency's
+-- declared range. Pass the t'InstalledDb' that 'mkExpand' is given.
 --
--- The installed side is a set of units, because the compiler's package
--- database is small and fully known. The source side is the declared range
--- itself rather than one entry per in-range version, so its size does not
--- grow with the number of releases on Hackage, and the range survives into the
--- incompatibility: a conflict report can say @>=1.0 && <2@ instead of
--- enumerating versions.
---
--- This admits versions the index does not have. That is harmless: the set
--- algebra never needs the universe of instances, and 'mkExpand' is the only
--- place the index is consulted, so an unsatisfiable dependency surfaces as
--- 'Nothing' from the provider rather than as an empty widening.
+-- The source half is the range itself ("PubGrub.Cabal.InstanceSet"), so the
+-- set admits versions the source does not have. That is harmless: only
+-- 'mkExpand' consults the source, so a dependency nothing can satisfy
+-- surfaces as 'Nothing' from the provider, not as an empty set here.
 widenTo :: InstalledDb -> PackageName -> VersionSet -> InstanceSet
 widenTo installedDb d vs =
     InstanceSet
@@ -677,15 +678,17 @@ widenTo installedDb d vs =
         }
 
 -- | A constraint seed over a package: if @p@ is in the plan, it is one of
--- @allowed@. The complement the clause bans is computed here because only this
--- side knows the package's universe: every installed unit of @p@ the compiler
--- has, and every source version.
+-- @allowed@. It does not put @p@ in the plan. What the clause bans is
+-- everything else of @p@: every other source version, and every other
+-- installed unit in the database, which must be the one 'mkExpand' is given.
 --
--- Two callers, two shapes of @allowed@: a range from @--constraint@ or a
--- @constraints:@ stanza is widened with 'widenTo', so an installed unit in the
--- range stays admissible; a lock entry held at its version is
--- @'sourceInstances' (singleton v)@, which bans the installed units too, since
--- the lock recorded a source package.
+-- The shape of @allowed@ decides what becomes of the installed units:
+--
+-- > constrainTo db p (widenTo db p range)                       -- p in range, installed or built
+-- > constrainTo db p (sourceInstances (singletonVersionSet v))  -- p-v built from source, as a lock records it
+--
+-- The first is a @--constraint@ or a @constraints:@ stanza. The second bans
+-- the installed units of @p@ as well, one of version @v@ included.
 constrainTo :: InstalledDb -> PackageName -> InstanceSet -> Incompatibility Var
 constrainTo installedDb p allowed =
     constraint (PackageVar p) (instanceSet allowed) (instanceSet forbidden)
@@ -698,66 +701,43 @@ constrainTo installedDb p allowed =
             , isSource = VersionSet.complementVersionSet (isSource allowed)
             }
 
--- | Pair each release with its __version slot__: the half-open range reaching from
--- it up to the next release that exists, and unbounded for the newest. Newest
--- first, which is the order candidates are tried in.
+-- | Each release with its __version slot__, newest first: the range from it
+-- up to the next release in the set, and unbounded for the newest
+-- ('slotRange').
 --
--- Slots let a depender term be a range rather than a point at no cost in
--- @.cabal@ reads. A slot contains exactly one existing release, so a term over
--- @slot(v)@ denotes the same instances as one over @{v}@ among anything that can
--- be offered: the claim is about @v@ alone, and nothing is asserted about a
--- release that was not read. What the slot adds is that adjacent slots /touch/,
--- so 'PubGrub.Cabal.VersionSet.unionVersionSet' coalesces them and a difference
--- never leaves an empty hole between releases behind.
+-- A slot holds exactly one release of the set, so a fact over the slot of
+-- @v@ claims nothing that a fact over @v@ alone does not. What it adds is
+-- that adjacent slots touch: the facts of adjacent releases union into one
+-- range with no hole, and a proof says @foo >=1.2 && \<1.5@.
 --
--- The bound is the next release in the __index__, not the next /usable/ one: a
--- skipped release (unparseable, say) still has dependencies of its own, so
--- widening across it would assert this release's dependencies of it.
---
--- It takes a 'Set' rather than a list because \"the next release that exists\"
--- is a question about the whole ordered collection, and a list would make its
--- order an unchecked precondition.
+-- The bound is the next release in the set, __not the next usable one__. A
+-- release that was read and skipped has dependencies of its own, and a slot
+-- reaching across it would state this release's dependencies of it.
 withSlots :: Set Version -> [(Version, Slot)]
 withSlots releases =
     [ (v, Slot (slotRange releases v (Set.lookupGT v releases)))
     | v <- Set.toDescList releases
     ]
 
--- | The range from release @lo@ up to, and not including, the next release @hi@,
--- in the given set of releases. The package's __first__ release has no lower
--- bound at all, as the PubGrub algorithm omits the lower bound of a dependency
--- the first published version already has. Nothing is published below it, so
--- the two ranges hold the same releases; what differs is the complement.
--- Banning @>=0.1 && <2.4@ leaves @<0.1@ for the solver to discover empty and to
--- print as @no version for lens in <0.1@; banning @<2.4@ leaves nothing, and
--- the proof reads @lens <2.4@.
+-- | The range from release @lo@ up to, and not including, @hi@; no upper
+-- bound for 'Nothing'. The set's __first__ release gets no lower bound.
+-- Nothing is published below it, so the releases are the same and the
+-- complement differs: banning @>=0.1 && \<2.4@ leaves @\<0.1@ for the solver
+-- to find empty and a proof to mention, and banning @\<2.4@ leaves nothing.
 slotRange :: Set Version -> Version -> Maybe Version -> VersionSet
 slotRange releases lo hi
     | Set.lookupMin releases == Just lo = VersionSet.belowVersionSet hi
     | otherwise = VersionSet.halfOpenVersionSet lo hi
 
--- | One release's slot, as a type of its own.
---
--- The distinction it carries is invisible at the level of ranges. The PubGrub
--- algorithm asks for identical dependencies of adjacent versions to be one
--- incompatibility over the run, not one per version: a depender term over a
--- __single version__ is the per-version form it rules out, and a depender term
--- over a __slot__ is what lets adjacent ones join into the run. Both are
--- intervals, so only a type stops one being passed where the other belongs.
---
--- The constructor is not exported, and only 'withSlots' and 'spanSlot' apply
--- it; 'slotInstances' is the only way back out.
+-- | The depender range of a fact: one release's slot ('withSlots') or a run
+-- of adjacent ones ('spanSlot'), never a bare version. The constructor is not
+-- exported, and 'slotInstances' is the only way out.
 newtype Slot = Slot VersionSet
 
--- | A slot spanning a __run of adjacent releases__ that all carry the same
--- dependency occurrence: the one incompatibility over the run that the PubGrub
--- algorithm asks for.
---
--- It is a t'Slot' for the same reason one release's slot is: the invariant the
--- type protects is that a depender term is never a single version, and a span
--- satisfies that more strongly. The caller establishes the run, by reading
--- every release in it; within this module, 'mkExpand' does so when it widens a
--- dependency's depender range.
+-- | A slot over a __run of adjacent releases__ that all carry the same fact,
+-- built with 'slotRange' from the lowest release of the run to the first
+-- release above the highest. Nothing checks it: the caller must have read
+-- every release in the run and found the fact in each.
 spanSlot :: VersionSet -> Slot
 spanSlot = Slot
 
