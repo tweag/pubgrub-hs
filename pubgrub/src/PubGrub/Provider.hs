@@ -42,10 +42,14 @@ newtype Provider v m = Provider
       -- whatever has been decided so far. They need not mention the chosen
       -- value. So a provider that passes over values on the way to its answer
       -- may say why it passed them over, and those facts prune the search and
-      -- explain a failure like any other. A fact should have a positive term,
-      -- or a single negative one: a fact of two or more negative terms and
-      -- nothing else says that one of several variables must have a value
-      -- without saying which, and the search never acts on it.
+      -- explain a failure like any other.
+      --
+      -- __A fact has at most one negative term.__ A negative term requires a
+      -- variable to have a value, and the solver gives a variable a value only
+      -- when a requirement falls on it alone. A fact with two or more, \"if
+      -- @p@ is in @s@ then @q@ or @r@ has a value\", spreads the requirement
+      -- over several: the solver may give none of them a value, and answer
+      -- with a solution that breaks the fact. The solver does not check this.
       --
       -- This matters most when the answer is 'Nothing'. If every value in the
       -- set was rejected for a reason (it cannot be built here, it needs
