@@ -1,22 +1,11 @@
 # pubgrub-cabal
 
-The cabal domain for the [`pubgrub`][pubgrub] solver: a package name or one of
-its automatic flags is a variable, an installed unit or a source release is a
-value, a dependency's declared range is one symbolic set of instances, and the
-leaves of every proof are what the request asks for, what a `.cabal` file states,
-and what the compiler and the machine rule out.
+Solves Cabal dependency problems with the [`pubgrub`][pubgrub] solver. Given
+the releases that exist, the units already installed and what is asked for, it
+answers with a plan, an installed unit or a source release for every package
+needed, or with a proof in cabal's range syntax that there is none.
 
-- `PubGrub.Cabal` is the variables and the facts; `PubGrub.Cabal.Value` and
-  `PubGrub.Cabal.InstanceSet` are the values and their sets.
-- `PubGrub.Cabal.Flatten` reads a `GenericPackageDescription` into the solver's
-  input, with the machine passed in as plain data.
-- `PubGrub.Cabal.Installed` is the installed package set and its unit graph.
-- `PubGrub.Cabal.Provider.mkExpand` is the rule that picks an instance of a
-  package and states what it entails, over a `ReleaseSource` the caller
-  supplies. `releaseOf` reduces a `GenericPackageDescription` to the `Release`
-  a source reads.
-- `PubGrub.Cabal.Report` prints a failed resolution as a proof in cabal's
-  range syntax.
+The documentation is in the package's modules; start at `PubGrub.Cabal`.
 
 Of the cabal ecosystem it depends on `Cabal-syntax` only. The Hackage index,
 the compiler and the installed database are the caller's to supply.

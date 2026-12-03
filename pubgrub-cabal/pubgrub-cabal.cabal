@@ -3,20 +3,14 @@ name:               pubgrub-cabal
 version:            0.1.0.0
 synopsis:           The PubGrub version solver for cabal packages
 description:
-    The cabal domain for the @pubgrub@ solver: a package name or one of its
-    automatic flags is a variable, an installed unit or a source release is a
-    value, a dependency's declared range is one symbolic set of instances, and
-    the leaves of every proof are what the request asks for, what a @.cabal@
-    file states, and what the compiler and the machine rule out.
+    Solves Cabal dependency problems with the @pubgrub@ solver. Given the
+    releases that exist, the units already installed and what is asked for, it
+    answers with a plan, an installed unit or a source release for every
+    package needed, or with a proof in cabal's range syntax that there is none.
 
-    It provides the translation from @GenericPackageDescription@ and an
-    installed package set into the solver's input (@PubGrub.Cabal.Flatten@,
-    @PubGrub.Cabal.Installed@), the rule that picks an instance of a package
-    and states what it entails (@PubGrub.Cabal.Provider@), and the renderer
-    that prints a failed resolution as a proof in cabal's range syntax
-    (@PubGrub.Cabal.Report@). Of the cabal ecosystem it needs @Cabal-syntax@
-    only: the index, the compiler and the installed database are the caller's
-    to supply.
+    Of the cabal ecosystem it needs @Cabal-syntax@ only: the index, the
+    compiler and the installed database are the caller's to supply, as plain
+    data. Start at "PubGrub.Cabal".
 category:           Distribution
 license:            BSD-3-Clause
 license-file:       LICENSE
