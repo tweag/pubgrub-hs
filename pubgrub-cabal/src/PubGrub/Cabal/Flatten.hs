@@ -1,14 +1,18 @@
 {-# LANGUAGE CPP        #-}
 {-# LANGUAGE LambdaCase #-}
 
--- | Extract a GenericPackageDescription's dependencies as a function of its
--- flag assignment, without Cabal's @finalizePD@ (which also does dependency
--- resolution and flag defaulting we don't want).
+-- | From a @.cabal@ file to what the solver reads of it: its dependencies,
+-- its build tools and whether its library can be built here, each under the
+-- condition on the package's flags that it holds under.
 --
--- The conditional dependency tree is flattened to 'GuardedDeps' — a list of
--- @(flag guard, deps)@ groups — with the fixed environment (operating system,
--- architecture, compiler) already resolved and only flag conditions left
--- symbolic. 'depsAt' then evaluates those guards at a concrete flag assignment.
+-- A solve goes through 'PubGrub.Cabal.Provider.releaseOf', and takes three
+-- choices from here: a 'FlagModel' says which flags are searched, a
+-- t'Stanzas' whether test suites and benchmarks count, and a
+-- 'PkgConfigPresent' what this machine's @pkg-config@ has. A tool that keeps
+-- parsed releases keeps them as t'StoredRelease' ('toStored'). The functions
+-- over a t'GenericPackageDescription' answer one question at a time, and none of
+-- them is what a solve that searches flags reads: they keep every flag
+-- symbolic, manual ones included, or put every flag at its default.
 --
 -- == What a /guard/ is
 --
@@ -36,93 +40,75 @@
 -- and a fourth, @(Lit False, [win-fast-io])@: the @os(windows)@ block keeps a
 -- guard that no flag assignment satisfies, so it never contributes.
 --
--- Four properties, each relied on elsewhere:
+-- Three things to hold on to:
 --
--- * /Flags only/. @envConfVar@ resolves operating system, architecture and
---   compiler to a concrete boolean and leaves only @PackageFlag@ symbolic, so a
---   guard is always a formula over flag /names/.
--- * /A formula, not a flag/. @flag(a) && !flag(b)@ is one guard mentioning two
---   flags. Do not picture one flag per guard.
--- * /Accumulated down the tree/. @flattenWith@ starts at @Lit True@ and
---   pushes conditions down: the @if@ branch gets @guard \`cAnd\` cond@, the
---   @else@ branch @guard \`cAnd\` cNot cond@. A dependency nested two levels deep
---   carries both conditions conjoined; nesting produces a longer formula, not
---   nested structure.
--- * /Per release, not per package/. A guard comes from one @.cabal@ file, so it
---   mentions only flags /that/ release declares, and evaluating it for that
---   release never meets an undeclared flag.
---
--- Note @Lit True@ is a real guard, not the absence of one: every component has an
--- unconditional block and its guard is exactly @Lit True@.
---
--- == One walk, two entry points
---
--- Everything is read off the __pre-environment form__, t'StoredRelease': the
--- component trees as the @.cabal@ file wrote them, with the environment's
--- conditions unresolved and each node reduced to what is ever consulted. The
--- description-taking functions ('componentDeps', 'buildableCondition', …) go
--- through 'toStored' and the @Stored@ ones take the form directly, which is what a
--- derived index keeps; so the two cannot disagree, because they are one walk
--- rather than two kept in step.
---
--- Terminology, since what the solver may be told turns on the difference:
---
--- * a /flag/ is a declared name with a default;
--- * a /guard/ is a boolean formula over flag names;
--- * a /guarded dependency occurrence/ is one guard paired with /one/
---   dependency, the unit an incompatibility may be built from;
--- * 'GuardedDeps' is the whole flat list for a release.
---
--- The same package may appear under several guards (an unconditional @q >=1@ and
--- a guarded @q <3@). 'depsAt' intersects those into one range, which is right for
--- one release at one assignment; a fact for the solver is built from one guarded
--- occurrence, never from that intersection.
+-- * @Lit True@ is a real guard, not the absence of one: every component has
+--   an unconditional block, and that is its guard.
+-- * A guard is a formula, not a flag. A dependency nested under two @if@s
+--   carries the conjunction of both conditions, so the list is flat however
+--   deep the file nests.
+-- * A guard comes from one @.cabal@ file, so it names only flags that
+--   release declares.
 module PubGrub.Cabal.Flatten (
-    GuardedDeps,
+    -- * What the caller chooses
+    --
+    -- | The arguments of 'PubGrub.Cabal.Provider.releaseOf' that are neither
+    -- the machine nor the file.
+    FlagModel (..),
     Stanzas (..),
     noStanzas,
     allStanzas,
-    componentDeps,
-    componentDepsAtDefaults,
-    buildableCondition,
     PkgConfigPresent,
-    unbuildableAtDefaults,
-    depsAt,
-    flattenDeps,
-    defaultFlags,
-    expandGuard,
-    prettyMap,
-    parseCondition,
-    Guard,
 
-    -- * The pre-environment form
+    -- * Guards
+    Guard,
+    GuardedDeps,
+    GuardedTools,
+    expandGuard,
+
+    -- * The stored form
     --
-    -- | What a @.cabal@ parse yields once everything the /environment/ decides is
-    -- still undecided: the conditional trees as they were written, with
-    -- 'ConfVar' conditions unresolved. This is the form a derived index stores,
-    -- because parsing is 106x the cost of flattening and only the flatten
-    -- depends on the machine (@envConfVar@ resolves @os@\/@arch@\/@impl@, and
-    -- 'buildableCondition' additionally resolves @pkgconfig-depends@).
+    -- | What a @.cabal@ parse yields with everything the machine decides still
+    -- undecided: the conditional trees as they were written, with 'ConfVar'
+    -- conditions unresolved. A tool keeps releases in this form because
+    -- parsing is the expensive step, and only what follows it depends on the
+    -- machine.
     StoredRelease (..),
     LibNode (..),
     Node (..),
     Tree (..),
     Branch (..),
     toStored,
-    componentDepsAtDefaultsStored,
-    FlagModel (..),
+
+    -- * Reading a stored release
     componentDepsStored,
     componentToolsStored,
     unbuildableStored,
+    componentDepsAtDefaultsStored,
     unbuildableAtDefaultsStored,
 
-    -- * Build tools and setup dependencies
-    GuardedTools,
+    -- * From a description, one question at a time
+    --
+    -- | A solve does not call these: it reads a
+    -- t'PubGrub.Cabal.Provider.Release'.
+    componentDeps,
+    componentDepsAtDefaults,
     componentTools,
     componentToolsAtDefaults,
-    toolsAt,
-    desugarBuildTool,
+    buildableCondition,
+    unbuildableAtDefaults,
     setupDeps,
+    desugarBuildTool,
+
+    -- * At one flag assignment
+    depsAt,
+    toolsAt,
+    flattenDeps,
+    defaultFlags,
+
+    -- * Conditions as text
+    parseCondition,
+    prettyMap,
 ) where
 
 import           Control.Applicative                           (Alternative (..))
@@ -188,7 +174,10 @@ import           PubGrub.Cabal                                 (UnbuildableReaso
 import           PubGrub.Cabal.VersionSet                      (VersionSet)
 import qualified PubGrub.Cabal.VersionSet                      as VS
 
--- | A condition over a package's flags alone, the environment resolved away.
+-- | A condition over a package's flags alone, the environment resolved away:
+-- any formula, such as @flag(a) && !flag(b) || flag(c)@. Not
+-- 'PubGrub.Cabal.Guard', the single conjunction a fact is stated under, which
+-- 'expandGuard' leads to.
 type Guard = Condition FlagName
 
 -- | A package's dependencies as flag-guarded groups: each dependency list is
@@ -278,16 +267,16 @@ evalCond flags = go
 -- a node's own fields, then its @if@ blocks, each with an optional @else@.
 --
 -- Cabal-syntax's own @CondTree@ with the node reduced to what this module ever
--- reads. It is ours rather than Cabal-syntax's for two reasons. It is what a
--- derived index stores, and a stored form keyed to another package's type
--- changes shape with that package — Cabal-syntax 3.18 dropped @CondTree@'s
--- constraints parameter, which is the one this module read. And it keeps the
--- node's dependencies where Cabal-syntax keeps them, on the @BuildInfo@: that
--- parameter was only ever a copy of @targetBuildDepends@ (the parser filled it
--- from there, and cabal's solver reads the field in 3.18 where it read the copy
--- before), so reading the field is the same answer on either side of the
--- change. @fromCondTree@ is the one place the Cabal-syntax version is
--- consulted.
+-- reads. It is ours rather than Cabal-syntax's because a stored form keyed to
+-- another package's type changes shape with that package.
+
+-- Cabal-syntax 3.18 dropped @CondTree@'s constraints parameter, which is the
+-- one this module read. The tree keeps the node's dependencies where
+-- Cabal-syntax keeps them, on the @BuildInfo@: that parameter was only ever a
+-- copy of @targetBuildDepends@ (the parser filled it from there, and cabal's
+-- solver reads the field in 3.18 where it read the copy before), so reading
+-- the field is the same answer on either side of the change. @fromCondTree@
+-- is the one place the Cabal-syntax version is consulted.
 data Tree a = Tree
     { treeData     :: a
     , treeBranches :: [Branch a]
@@ -323,6 +312,21 @@ fromCondTree f (CondNode x _constraints branches) = Tree (f x) (map branch branc
     branch (CondBranch cond ifTrue ifFalse) =
         Branch cond (fromCondTree f ifTrue) (fmap (fromCondTree f) ifFalse)
 
+-- One walk, two entry points. Everything is read off the stored form,
+-- 'StoredRelease': the component trees as the @.cabal@ file wrote them, with
+-- the environment's conditions unresolved and each node reduced to what is
+-- ever consulted. The description-taking functions ('componentDeps',
+-- 'buildableCondition', …) go through 'toStored' and the @Stored@ ones take
+-- the form directly, so the two cannot disagree: they are one walk rather
+-- than two kept in step. Parsing is 106x the cost of this walk, which is why
+-- the form is what a tool stores.
+--
+-- The walk starts at @Lit True@ and pushes conditions down: the @if@ branch
+-- gets @guard `cAnd` cond@, the @else@ branch @guard `cAnd` cNot cond@.
+-- @envConfVar@ resolves operating system, architecture and compiler to a
+-- concrete boolean and leaves only @PackageFlag@ symbolic, so a guard is
+-- always a formula over flag names.
+
 -- | Walk one component's conditional tree, pushing each branch condition (with
 -- the environment resolved) down as an accumulated flag guard, and taking @at@
 -- from every node along the way.
@@ -346,59 +350,18 @@ flattenWith env at = go (Lit True)
             whenFalse = maybe [] (go (guard `cAnd` cNot cond')) mIfFalse
          in whenTrue ++ whenFalse
 
--- | Flatten the library, sub-library, foreign-library and executable conditional
--- dependency trees to flag-guarded groups, resolving OS\/arch\/compiler conditions
--- against the given platform and compiler.
---
--- Those four are exactly the components cabal's solver includes unconditionally.
--- Test-suites and benchmarks are read only when the t'Stanzas' ask for them, as
--- they are there: cabal puts them behind a stanza that a plain @cabal build@
--- never enables, so a solve for a build plan does not drag in a package's own
--- test dependencies, and a planner enables them per local package.
---
--- __A component that is not buildable contributes nothing__, and the gate is
--- Cabal-syntax's own 'addBuildableCondition', the function cabal's solver pipes
--- every component through as well. It rewrites a tree to @if <buildable> then
--- <tree>@, to the empty tree where @buildable:@ is statically @False@, and leaves
--- it alone where it is statically @True@; so the condition joins the guards
--- already being accumulated and costs nothing where nothing is conditional.
---
--- Without it a dependency would be read out of a stanza that is never built.
--- @http2-5.4.4@'s @hpack-encode@ declares @aeson >=2@ and closes with
--- @if flag(devel) … else buildable: False@; with @devel@ off the stanza is not
--- built, and its @aeson >=2@ must not constrain a solve that includes @http2@.
---
--- The /library's/ buildability is deliberately not gated here. It is a stronger
--- fact — an unbuildable library makes the whole release unusable, not merely
--- dependency-free — and 'unbuildableStored' already carries it to the solver
--- with the reason attached, which is what lets a proof name the missing
--- @pkg-config@ module.
+-- | The dependencies of the library, sub-libraries, foreign libraries and
+-- executables, and of the t'Stanzas' asked for, as flag-guarded groups with
+-- @os@, @arch@ and @impl@ decided. Every flag stays symbolic, manual ones
+-- included; a solve reads 'componentDepsStored', which decides flags as its
+-- 'FlagModel' says. What an unbuildable component contributes is said at
+-- 'toStored'.
 componentDeps :: Stanzas -> Platform -> CompilerInfo -> GenericPackageDescription -> GuardedDeps
 componentDeps stanzas platform compiler = depsWith Left stanzas platform compiler . toStored
 
--- | 'componentDeps' with every flag resolved at its __declared default__: flags
--- are parsed and applied, but treated as manual, so none of them is a search
--- dimension.
---
--- The result is still a 'GuardedDeps', and deliberately so — nothing downstream
--- changes shape. Every guard folds to a literal (@simplifyCondition@ has no free
--- variables left, and @cAnd@\/@cNot@ collapse literals), and 'expandGuard' already
--- maps those two literals to exactly what is wanted:
---
--- * @Lit True@ becomes @[Map.empty]@: one disjunct with /no/ pins, so the
---   dependency is stated with no flag term;
--- * @Lit False@ becomes @[]@: no disjunct, so the dead branch is discarded rather
---   than carried.
---
--- So no flag becomes a solver variable, and each release is planned under its
--- defaults.
---
--- An /undeclared/ flag named by a condition resolves to 'False', matching the
--- convention @evalCond@ documents. It should not arise — a guard mentions only
--- flags its own release declares.
---
--- This is what cabal's own solver does with a flag marked manual: it pins it to
--- the same 'flagDefault'.
+-- | 'componentDeps' with every flag at its declared default, manual or not,
+-- so every guard is @Lit True@ or @Lit False@. A flag that a condition names
+-- and the release does not declare reads 'False'.
 componentDepsAtDefaults :: Stanzas -> Platform -> CompilerInfo -> GenericPackageDescription -> GuardedDeps
 componentDepsAtDefaults stanzas platform compiler = componentDepsAtDefaultsStored stanzas platform compiler . toStored
 
@@ -430,6 +393,11 @@ gateOnBuildable = addBuildableCondition
 
 -- | Evaluate the guards at a concrete flag assignment and merge the resulting
 -- dependency ranges (intersecting duplicate constraints on the same package).
+--
+-- The same package may appear under several guards, an unconditional
+-- @q >=1@ and a guarded @q \<3@, say. The intersection is right for one
+-- release at one assignment; a fact for the solver is built from one guard
+-- and one dependency, never from this intersection.
 depsAt :: FlagAssignment -> GuardedDeps -> Map PackageName VersionSet
 depsAt flags guarded =
     Map.fromListWith
@@ -444,44 +412,15 @@ depsAt flags guarded =
 defaultFlags :: GenericPackageDescription -> Map FlagName Bool
 defaultFlags gpd = Map.fromList [(flagName f, flagDefault f) | f <- genPackageFlags gpd]
 
--- | Under what condition on its flags this release's __library__ can be built on
--- this machine.
+-- | The condition on its flags under which this release's __library__ can be
+-- built here: the conjunction of @not C@ over every library node under guard
+-- @C@ that declares @buildable: False@ or a @pkgconfig-depends@ the
+-- predicate rejects, and @Lit True@ when there is none. Every flag stays
+-- symbolic, manual ones included.
 --
--- Two things make a node unusable, and both are read off its @BuildInfo@:
--- @buildable: False@, and a @pkgconfig-depends@ this machine cannot satisfy. A
--- node under guard @C@ that is unusable means the release requires @not C@, so the
--- answer is the conjunction of @not C@ over every unusable node — @Lit True@ when
--- there are none.
---
--- == Why this is a condition and not a boolean
---
--- @pkg-config@ is a /constant/ of the machine, like OS and arch: the solver does
--- not choose it, so it can be resolved once rather than searched. But what it
--- resolves to is not "buildable" or "not buildable" — it is a statement about
--- which /flag assignments/ remain, because @pkgconfig-depends@ lives inside
--- flag-guarded blocks:
---
--- > if flag(pkg-config)
--- >   pkgconfig-depends: zlib-any
---
--- 'unbuildableAtDefaults' evaluates this at the declared defaults, keeping the
--- reasons. A search over flags does not evaluate it: 'unbuildableStored' keeps
--- each unusable node's guard, so only the flag values that reach the node are
--- ruled out.
---
--- == Why the library only
---
--- A dependency needs the library; an unbuildable executable does not make the
--- package unusable as a dependency. Note this is deliberately narrower than
--- 'componentDeps', which does collect executables' dependencies — that
--- over-approximates, and over-approximating /buildability/ would exclude releases
--- rather than merely constrain them.
---
--- == No @pkg-config@ executable means @const False@
---
--- Not "assume satisfied". See 'PkgConfigPresent': that is cabal's reading of the
--- same situation, and a caller that builds the predicate from cabal's own
--- database answers exactly as cabal would.
+-- The library only: an executable that cannot be built does not make the
+-- release unusable as a dependency. A solve reads 'unbuildableStored', which
+-- keeps each node's reasons.
 buildableCondition
     :: PkgConfigPresent
     -> Platform
@@ -495,14 +434,8 @@ buildableCondition db platform compiler gpd =
         , not (null (unusable db isBuildable pcs))
         ]
 
--- | Why the release's library cannot be built here at its declared defaults —
--- the question to ask while flags are treated as manual. Empty means it can.
---
--- This is 'buildableCondition' evaluated at the defaults, with the reasons kept
--- instead of folded away: a node whose guard holds at the defaults contributes
--- whatever makes it unusable, in tree order. @null@ of the result is exactly the
--- condition's value at the defaults, since a node is unusable when and only when
--- it gives a reason.
+-- | Why the release's library cannot be built here with every flag at its
+-- declared default, in the order of the @.cabal@ file. Empty means it can.
 unbuildableAtDefaults
     :: PkgConfigPresent
     -> Platform
@@ -611,21 +544,18 @@ prettyMap = unwords . map (\m -> "{" ++ unwords [ bool "-" "+" b ++ unFlagName f
 -- Build tools and setup dependencies
 -- --------------------------------------------------------------------------
 
--- | A release's build-tool dependencies as flag-guarded groups, the shape of
--- 'GuardedDeps': each t'ExeDependency' names the package, the executable and the
--- range, as @build-tool-depends@ writes it.
+-- | A release's build tools as flag-guarded groups, the shape of
+-- 'GuardedDeps': each t'ExeDependency' names the package, the executable and
+-- the range.
 --
--- __Not a dependency of the release in this solver's eyes__, and kept out of
--- 'GuardedDeps' on purpose. A build tool runs at build time and its dependencies
--- never reach the code it generates, so cabal solves it in a namespace of its
--- own, and a planner over this solver does the same with a solve of its own,
--- seeded from this list and preferring the main plan's choices
--- ('PubGrub.Cabal.Provider.Preference'). The main solve reads nothing here.
+-- __'PubGrub.Cabal.Provider.mkExpand' does not read them__: a build tool is
+-- not a dependency of the release in the main solve, and is planned by a
+-- solve of its own ('PubGrub.Cabal.Provider.Preference'). 'toolsAt' gives
+-- the tools in force for a plan's flag assignment.
 --
--- What is in the list is what cabal's own solver keeps: @build-tool-depends@ as
--- written, plus the legacy @build-tools@ names cabal knows how to translate
--- ('desugarBuildTool'), minus a dependency on one of the release's own
--- executables, which is internal and no solver's business.
+-- The list holds @build-tool-depends@ as written and the legacy
+-- @build-tools@ names that 'desugarBuildTool' translates. A tool of the
+-- release's own package is left out.
 type GuardedTools = [(Guard, [ExeDependency])]
 
 -- | Cabal's @Distribution.Simple.BuildToolDepends.desugarBuildToolSimple@,
@@ -682,9 +612,9 @@ toolsWith flagEnv stanzas platform compiler sr =
 toolsAt :: FlagAssignment -> GuardedTools -> [ExeDependency]
 toolsAt flags guarded = [d | (guard, ds) <- guarded, evalCond flags guard, d <- ds]
 
--- | The release's @setup-depends@: the dependencies of its @Setup.hs@, which is
--- never linked against the release's library and is solved in a namespace of its
--- own, like a build tool. Unconditional, as Cabal-syntax keeps it. Empty for a
+-- | The release's @setup-depends@: the dependencies of its @Setup.hs@, which
+-- 'PubGrub.Cabal.Provider.mkExpand' does not read, like a build tool.
+-- Unconditional, as Cabal-syntax keeps it. Empty for a
 -- @build-type@ that is not @Custom@ or @Hooks@, or that declares none.
 setupDeps :: GenericPackageDescription -> [Dependency]
 setupDeps gpd = maybe [] setupDepends (setupBuildInfo (packageDescription gpd))
@@ -738,7 +668,20 @@ data StoredRelease = StoredRelease
     }
     deriving (Eq, Show, Generic)
 
--- | Reduce a parsed description to the form a derived index stores.
+-- | Reduce a parsed description to its stored form.
+--
+-- __A component that is not buildable contributes no dependencies and no
+-- build tools.__ Each sub-library, foreign library, executable, test suite
+-- and benchmark is put under the condition that its @buildable:@ holds,
+-- which joins its guards. @http2-5.4.4@'s @hpack-encode@ declares
+-- @aeson >=2@ and closes with @if flag(devel) … else buildable: False@;
+-- with @devel@ off it is not built, and its @aeson >=2@ does not constrain a
+-- solve that includes @http2@.
+--
+-- The main library is the exception. Its dependencies are kept whatever its
+-- @buildable:@ says, because a library that cannot be built makes the
+-- release unusable, not dependency-free, and that is stated with its reason
+-- ('unbuildableStored').
 toStored :: GenericPackageDescription -> StoredRelease
 toStored gpd =
     StoredRelease
@@ -785,10 +728,12 @@ componentDepsAtDefaultsStored = componentDepsStored FixedFlags
 -- | Which flags the solver searches.
 data FlagModel
     = FixedFlags
-      -- ^ every flag at its declared default ('componentDepsAtDefaultsStored')
+      -- ^ every flag at its declared default: a release then has no flag
+      -- variables, and none of its guards names a flag
     | FlagPackages
-      -- ^ each automatic flag is a solver variable of its own; manual flags
-      -- stay at their defaults
+      -- ^ each automatic flag is a solver variable of its own
+      -- ('PubGrub.Cabal.FlagVar') and the guards name it; manual flags stay
+      -- at their defaults
     deriving (Eq, Show)
 
 -- | What a flag resolves to under a model. Under 'FixedFlags' every flag is its
