@@ -44,6 +44,9 @@ module PubGrub.Cookbook
       -- * How to merge facts that say the same thing
       -- $merging
 
+      -- * How to stop repeated facts piling up
+      -- $repeating
+
       -- * How to explain a failure in your domain's words
       -- $explaining
 
@@ -253,8 +256,10 @@ import           PubGrub
 -- @
 --
 -- The plans of the previous recipe are the same with the rule as without it;
--- what it buys is a shorter search and, in the next recipe, a proof that
--- states the dependency once.
+-- what it buys is a shorter search and, when a failure is explained, a proof
+-- that states the dependency once.
+
+-- $repeating
 --
 -- A domain whose facts do not merge still has a reason to name a rule. When the
 -- solver backtracks and decides a variable again, the provider states that
@@ -338,7 +343,7 @@ import           PubGrub
 -- @
 --
 -- The first proof names the dependency of @lib@ on @util@ once: the merged
--- fact of the previous recipe covers @lib@ 1 and @lib@ 2 together, and the
+-- fact of the merging recipe covers @lib@ 1 and @lib@ 2 together, and the
 -- clause rule joins it to @app@'s dependency on @lib@.
 
 -- $watching

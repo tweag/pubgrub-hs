@@ -306,6 +306,8 @@ import           PubGrub
 -- * "PubGrub.Cookbook" has recipes for what comes next: versions and ranges, a
 --   provider over an index of releases, explanations in a domain's own words.
 -- * "PubGrub.Provider" states what a provider must and may do.
+-- * Before solving anything large, give the domain a 'mergeRule':
+--   "PubGrub.Cookbook" says why, and has one that fits any domain.
 -- * "PubGrub.Report" describes the rest of t'Formatter', for wording proofs in a
 --   domain's own terms.
 -- * "PubGrub.Version" and "PubGrub.VersionSet" are ready-made values and sets

@@ -7,9 +7,9 @@
 -- * To learn the library by building something with it, follow
 --   "PubGrub.Tutorial".
 -- * For a task in hand (versions and ranges, requests and constraints, a
---   provider over an index, merging facts, explanations in a domain's words,
---   watching the search, releasing a lock), see the recipes in
---   "PubGrub.Cookbook".
+--   provider over an index, merging facts, stopping repeated facts,
+--   explanations in a domain's words, watching the search, releasing a lock),
+--   see the recipes in "PubGrub.Cookbook".
 -- * For what each name means, read on. Everything hangs off 'solve': the
 --   sections below take its arguments and its result in turn.
 --   "PubGrub.Report", "PubGrub.Derivation", "PubGrub.Version" and

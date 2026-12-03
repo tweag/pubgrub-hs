@@ -78,8 +78,12 @@ class (Ord v, SetOps (SetOf v)) => Domain v where
     singleton :: v -> ValueOf v -> SetOf v
 
     -- | Which incompatibilities can be stated as one, and the one that states
-    -- them. The solver applies it as incompatibilities arrive. The default
-    -- merges nothing.
+    -- them. The solver applies it as incompatibilities arrive.
+    --
+    -- The default, 'noMerging', is enough for a first solve. On a search that
+    -- backtracks a lot it is costly: every fact the provider states again is
+    -- one more incompatibility. "PubGrub.Cookbook" has a rule for any domain
+    -- that stops that.
     mergeRule :: MergeRule v
     mergeRule = noMerging
 
@@ -115,9 +119,8 @@ data MergeRule v = forall k s. (Ord k, Semigroup s) => MergeRule
       -- arrived
     }
 
--- | No two clauses merge, so a fact the provider states again, when the solver
--- decides a variable a second time, is a second clause. "PubGrub.Cookbook" has a
--- rule that stops that.
+-- | The rule that merges nothing: the default 'mergeRule', which says what
+-- that costs.
 noMerging :: MergeRule v
 noMerging = MergeRule{mergeParts = const (Nothing :: Maybe (Void, ())), mergeBuild = \k _ -> absurd k}
 
