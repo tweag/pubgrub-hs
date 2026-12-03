@@ -89,9 +89,9 @@ import           PubGrub
 -- in this instance; [How to merge facts that say the same thing](#g:4) adds it.
 --
 -- Build ranges from their bounds. @'halfOpenVersionSet' lo ('Just' hi)@ is
--- @>=lo && \<hi@, and 'aboveVersionSet', 'belowVersionSet',
--- 'singletonVersionSet' and the 'SetOps' operations make the rest. The recipes
--- write their ranges with this:
+-- @>=lo && \<hi@; "PubGrub.VersionSet" has the builder for every other bound,
+-- and 'intersectionVersionSet', 'unionVersionSet' and 'complementVersionSet'
+-- combine them. The recipes write their ranges with this:
 --
 -- > range :: [Int] -> [Int] -> VersionSet
 -- > range lo hi = halfOpenVersionSet (mkVersion lo) (Just (mkVersion hi))
@@ -137,13 +137,17 @@ import           PubGrub
 -- >
 -- > type Index = Map Name [(Version, Release)]
 --
--- State each dependency over the release's /slot/ rather than over its version
+-- State each fact about a release over its /slot/ rather than over its version
 -- alone: the range from its version up to the next release in the index, and
--- for the first release everything up to the next one, since nothing is
--- published below it. A slot holds the same releases as the version, but the
--- slots of neighbouring releases touch, so facts over them can merge into one
--- (the next recipe), and a proof says @lib \<2@ rather than
--- @lib >=1 && \<2@ of a first release:
+-- for the first release everything below the next one, since nothing is
+-- published below it. With releases 1, 2 and 2.1 the slots are @\<2@,
+-- @>=2 && \<2.1@ and @>=2.1@. A slot holds the same one release as the version
+-- does, but the slots of neighbouring releases touch. So facts over them can
+-- merge into one (the next recipe); ruling a release out leaves no empty range
+-- between it and the next one for the solver to ask about and report as \"no
+-- version\"; and a proof says @lib \<2@ of a first release, not
+-- @lib >=1 && \<2@. @slot@ takes the package's versions oldest first, as the
+-- index here lists them:
 --
 -- > slot :: [Version] -> Version -> VersionSet
 -- > slot versions x

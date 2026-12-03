@@ -2,49 +2,69 @@
 {-# LANGUAGE OverloadedStrings  #-}
 {-# LANGUAGE TypeFamilies       #-}
 
--- | A version set: a canonical, sorted, disjoint, non-adjacent collection of
--- version intervals over 'PubGrub.Version.Version', each interval a pair of
--- bound positions (@Cut@). 'Eq' compares the intervals alone, so structural
--- equality coincides with semantic equality.
+-- | Sets of versions as ranges, for a domain whose values are
+-- 'PubGrub.Version.Version's: the 'PubGrub.Incompatibility.SetOf' of such a
+-- domain, with its 'SetOps' instance.
 --
--- Beside the intervals, a set remembers the __declared spelling__ it was built
--- from, when it was built from one. That tag is a display hint and nothing more:
--- only 'declare' sets it, every operation below drops it, 'Eq' and 'Ord' cannot
--- see it, and 'PubGrub.Pretty.Pretty' hands it back so a report quotes a range the way its
--- author wrote it — @^>=4.13.0.0@ rather than @>=4.13.0.0 && <4.14@: the same
--- intervals as a plain range, plus the knowledge of how it was spelled. A
--- derived term has no author, and prints canonically ('renderVersionSet').
+-- A range is built from its bounds and combined with the set operations.
+-- Parsing range syntax is the domain's business.
 --
--- Union, intersection and complement are computed /directly on the intervals/,
--- as one pass of comparisons between bound positions, and the result is
--- canonical by construction. Parsing range syntax is a domain's business: a
--- domain builds a set from a declared range with the constructors and
--- operations below, and tags it with 'declare'.
+-- @
+-- >=a          'halfOpenVersionSet' a Nothing
+-- >a           'aboveVersionSet' a
+-- \<b           'belowVersionSet' (Just b)
+-- \<=b          'complementVersionSet' ('aboveVersionSet' b)
+-- ==a          'singletonVersionSet' a
+-- >=a && \<b    'halfOpenVersionSet' a (Just b)
+-- r && s       'intersectionVersionSet' r s
+-- r || s       'unionVersionSet' r s
+-- @
 --
--- Versions compare with trailing zeros insignificant ("PubGrub.Version"), so
--- @>=4.13 && <4.14 || >=4.14.0.0 && <4.15@ is __one__ interval, and
--- @>=0.3 && <0.3.0.0@ is empty.
+-- Two sets that hold the same versions are equal under 'Eq', however they
+-- were built. Versions compare with trailing zeros insignificant
+-- ("PubGrub.Version"), so @>=4.13 && \<4.14 || >=4.14.0.0 && \<4.15@ is one
+-- range and @>=0.3 && \<0.3.0.0@ is empty.
+--
+-- A set can remember the spelling its author wrote ('declare'), which
+-- 'PubGrub.Pretty.pretty' quotes back in place of the canonical form. The
+-- spelling is for display only: 'Eq' and 'Ord' ignore it, and every operation
+-- drops it.
 module PubGrub.VersionSet (
     -- The constructor is hidden, so that every 'VersionSet' stays canonical.
     VersionSet,
-    Cut (..),
-    Side (..),
-    emptyVersionSet,
+
+    -- * Building a set
     fullVersionSet,
+    emptyVersionSet,
     singletonVersionSet,
     halfOpenVersionSet,
     aboveVersionSet,
     belowVersionSet,
-    snapToVersions,
-    fillGaps,
+
+    -- * Combining sets
+    -- | The same operations as the 'SetOps' methods, which also give
+    -- 'PubGrub.SetOps.difference', 'PubGrub.SetOps.isSubsetOf' and
+    -- 'PubGrub.SetOps.isDisjoint'. @<>@ is union.
+    unionVersionSet,
+    intersectionVersionSet,
+    complementVersionSet,
+
+    -- * Asking
+    contains,
+
+    -- * The spelling a range was declared with
     declare,
     declared,
     renderVersionSet,
-    complementVersionSet,
-    unionVersionSet,
-    intersectionVersionSet,
-    contains,
+
+    -- * Against the versions that exist
+    fillGaps,
+    snapToVersions,
+
+    -- * Taking a set apart
     intervals,
+    Cut (..),
+    Side (..),
 ) where
 
 import           Data.List       (intercalate)
@@ -58,24 +78,25 @@ import           PubGrub.SetOps  (SetOps (..))
 import           PubGrub.Version (Version, version0, versionNumbers)
 
 
--- | A position on the version line, fine enough to tell "up to but not
--- including @v@" from "up to and including @v@". Every interval bound is one of
--- these, and every operation below is comparisons between them.
+-- | A bound of an interval: a position on the version line just before or just
+-- after a version, or above every version.
 --
--- 'Unbounded' is deliberately the /last/ constructor, so the derived 'Ord' puts
--- it above every position: a set with no upper bound reaches higher than any
--- bounded one.
+-- 'Ord' is the order of positions: @Cut v Before < Cut v After@, and
+-- 'Unbounded', the last constructor on purpose, is above them all.
 data Cut
     = Cut Version Side
     | Unbounded
     deriving stock (Eq, Ord, Show)
 
--- | Which side of its version a cut falls on. An interval /starting/ at
--- @Before v@ contains @v@; one /ending/ there does not. @After v@ is the mirror
--- image. This is the whole trick: inclusive and exclusive bounds become two
--- neighbouring positions, so "does this interval touch that one" is @<=@.
+-- | Which side of its version a t'Cut' falls on. As a lower bound,
+-- @Cut v Before@ is @>=v@ and @Cut v After@ is @>v@; as an upper bound,
+-- @Cut v Before@ is @\<v@ and @Cut v After@ is @\<=v@.
 data Side = Before | After
     deriving stock (Eq, Ord, Show)
+
+-- Inclusive and exclusive bounds are two neighbouring positions, so every
+-- operation below is comparisons between cuts, and "does this interval touch
+-- that one" is @<=@.
 
 -- | The later of two positions, and the earlier. At the __same__ position — two
 -- spellings of one version, since 'Eq' on 'Version' ignores trailing zeros — the
@@ -119,11 +140,17 @@ fromCuts cs = VersionSet (filter nonEmpty cs) Nothing
 -- is equality of sets.
 data VersionSet = VersionSet
     { intervals :: [(Cut, Cut)]
-    -- ^ The intervals, in order, each as its lower and upper bound.
+    -- ^ The set as its intervals, lowest first, each as its lower and upper
+    -- bound. No interval is empty and no two overlap or touch, so equal sets
+    -- have equal lists. A lower bound is never 'Unbounded': a set with no lower
+    -- bound starts at @Cut 'PubGrub.Version.version0' Before@.
+    --
+    -- @>=1 && \<2 || ==3@ is
+    -- @[(Cut 1 Before, Cut 2 Before), (Cut 3 Before, Cut 3 After)]@, with each
+    -- version written as a number.
     , declared  :: Maybe Text
-    -- ^ The spelling this set was built from by 'declare', if it was, and
-    -- 'Nothing' for anything an operation produced. It always denotes exactly
-    -- 'intervals'. Equality and order ignore it.
+    -- ^ The spelling 'declare' gave this set, and 'Nothing' for a set an
+    -- operation produced.
     }
     deriving stock (Show)
 
@@ -154,10 +181,15 @@ instance Ord VersionSet where
             (lo, _) : _ -> Just lo
             []          -> Nothing
 
--- | Tag a set with the spelling it was built from. This is the one place the
--- tag is set: a range that arrives here was written by someone, and that
--- spelling is what a report should quote back. The caller vouches that the
--- spelling denotes exactly the set.
+-- | Tag a set with the spelling its author wrote, which
+-- 'PubGrub.Pretty.pretty' then quotes in place of the canonical form: a set
+-- declared as @^>=4.13.0.0@ prints as that, and not as
+-- @>=4.13.0.0 && \<4.14@.
+--
+-- The spelling is not checked: the caller vouches that it denotes exactly the
+-- set. It is for display only. 'Eq' and 'Ord' ignore it, and every operation
+-- answers with an untagged set, so a set an operation produced prints
+-- canonically ('renderVersionSet'). Tag a set last, after building it.
 declare :: Text -> VersionSet -> VersionSet
 declare spelling vs = vs{declared = Just spelling}
 
@@ -202,19 +234,12 @@ fullVersionSet = fromCuts [(Cut version0 Before, Unbounded)]
 singletonVersionSet :: Version -> VersionSet
 singletonVersionSet v = fromCuts [(Cut v Before, Cut v After)]
 
--- | The half-open interval @[lo, hi)@, unbounded above when there is no @hi@.
--- Empty if @hi <= lo@.
+-- | The half-open interval @[lo, hi)@, that is @>=lo && \<hi@, unbounded above
+-- when there is no @hi@. Empty if @hi <= lo@.
 --
--- This is the shape to reach for when naming /one release/ out of an index whose
--- version list you know: pass the release and the next existing release above it.
--- The interval then contains exactly that one real release, so it denotes the same
--- instances as @'singletonVersionSet' lo@ over anything that can actually be
--- offered — but unlike the singleton it __touches its neighbour__, and touching
--- intervals coalesce (see 'unionVersionSet'). So @[v1,v2)@ and @[v2,v3)@ join into
--- @[v1,v3)@ on their own, where @{v1}@ and @{v2}@ stay two pieces, and removing
--- @[v1,v2)@ leaves no empty @(v1,v2)@ behind for the solver to learn about
--- separately. A fact stated over such slots for each of several neighbouring
--- releases therefore merges into one fact over a single range.
+-- Half-open ranges of neighbouring releases touch, and ranges that touch join
+-- under union, where two single versions stay two pieces. "PubGrub.Cookbook"
+-- states a provider's facts over such ranges, and says why.
 halfOpenVersionSet :: Version -> Maybe Version -> VersionSet
 halfOpenVersionSet lo hi = fromCuts [(Cut lo Before, maybe Unbounded (`Cut` Before) hi)]
 
@@ -222,44 +247,26 @@ halfOpenVersionSet lo hi = fromCuts [(Cut lo Before, maybe Unbounded (`Cut` Befo
 aboveVersionSet :: Version -> VersionSet
 aboveVersionSet lo = fromCuts [(Cut lo After, Unbounded)]
 
--- | Everything below @hi@, or everything when there is no @hi@: the slot of a
--- package's __first__ release, which has no lower bound: a proof says
--- @foo <1.1@, not @foo >=1.0 && <1.1@. Nothing is published below the first
--- release, so the set denotes the same instances as the half-open slot would —
--- but its complement is @>=hi@ and not @<lo || >=hi@, and the @<lo@ piece is a
--- hole the solver would otherwise have to learn is empty, one @no version for@
--- at a time.
+-- | Everything below @hi@, that is @\<hi@, or every version when there is no
+-- @hi@. "PubGrub.Cookbook" uses it for a package's first release.
 belowVersionSet :: Maybe Version -> VersionSet
 belowVersionSet hi = fromCuts [(Cut version0 Before, maybe Unbounded (`Cut` Before) hi)]
 
 -- | Narrow every interval to the versions in @universe@ that it actually
 -- contains: each becomes the closed range from its lowest such version to its
--- highest, and intervals holding none are dropped.
+-- highest, and intervals holding none are dropped. The result is a __subset__
+-- of the input holding the __same__ versions of @universe@, so it means the
+-- same to a search only if @universe@ has every version the provider can
+-- offer.
 --
--- The result is a __subset__ of the input denoting the __same__ versions of
--- @universe@ — it only ever removes version space nothing occupies. That is what
--- makes it safe to apply to a declared dependency range once the index's version
--- list is known: @>=0.2@ against a package whose oldest release is @0.5.1.0@
--- becomes @>=0.5.1.0@, so banning that release empties the set instead of leaving
--- a live-looking @>=0.2 && <0.5.1.0@ for the solver to refute separately.
---
--- Narrowing, never widening, is deliberate. The dual operation (widening each
--- interval out to the next existing version, as 'halfOpenVersionSet' does for a
--- release's slot) denotes the same versions just as soundly, but it would report
--- a declared @<5@ back to its author as @<=4.21.0.0@. A subset cannot overstate
--- what was declared.
---
--- Takes the universe as a 'Set' so each interval costs two ordered lookups rather
--- than a pass over every version of the package.
---
--- __Not for declared ranges.__ Applied to them, it rewrites every quoted range
--- in a closed form nobody wrote: a user's own @lens <4@ comes back as
--- @lens >=0.1 && <=3.10.3@ on the proof's last line. That objection holds
--- whatever it would save. 'fillGaps' is the half of this that does not touch an
--- outer bound.
+-- The result is wrong for a proof: a declared @\<4@ comes back as
+-- @>=0.1 && \<=3.10.3@, a range nobody wrote. Use it on a set that no
+-- explanation will quote.
 snapToVersions :: Set Version -> VersionSet -> VersionSet
 snapToVersions universe vs = fromCuts (mapMaybe tighten (cutsOf vs))
   where
+    -- The universe is a 'Set' so that each interval costs two ordered lookups
+    -- and not a pass over every version.
     tighten (lo, hi) = do
         a <- lowest lo
         b <- highest hi
@@ -278,22 +285,14 @@ snapToVersions universe vs = fromCuts (mapMaybe tighten (cutsOf vs))
     highest (Cut w After)  = Set.lookupLE w universe
     highest Unbounded      = Set.lookupMax universe
 
--- | Fill every gap between two intervals that no member of @universe@ occupies.
--- The outer bounds are never touched; only interior holes go. The result is a
--- __superset__ of the input denoting the __same__ members of the universe, and
--- it carries no 'declared' spelling, since it is no longer what anyone wrote.
+-- | Fill every gap between two intervals that no member of @universe@
+-- occupies: with nothing published in @[1.2, 1.3)@,
+-- @>=1.0 && \<1.2 || >=1.3 && \<2@ becomes @>=1.0 && \<2@. Only holes between
+-- intervals go; the lowest and the highest bound stay. The result is a
+-- __superset__ of the input holding the __same__ members of @universe@.
 --
--- This is the other half of 'snapToVersions', and the half that is safe to show
--- an author: a declared @>=4.7 && <5@ is left alone, while @>=1.0 && <1.2 ||
--- >=1.3 && <2@ against a package with nothing published in @[1.2, 1.3)@
--- becomes @>=1.0 && <2@.
---
--- A single interval costs nothing here. Each gap costs one ordered lookup.
---
--- It is not meant for declared ranges, because a filled set has to drop its
--- 'declared' spelling, and an explanation should quote the author's own
--- spelling. It suits a __derived__ set, which nobody wrote and which prints
--- canonically anyway.
+-- The result never carries a 'declared' spelling, even when there was no gap
+-- to fill, so use it on a set that nobody wrote.
 fillGaps :: Set Version -> VersionSet -> VersionSet
 fillGaps universe vs = fromCuts (go (cutsOf vs))
   where
@@ -312,13 +311,12 @@ fillGaps universe vs = fromCuts (go (cutsOf vs))
     above (Cut w After)  = Set.lookupGT w universe
     above Unbounded      = Nothing
 
--- | Merge two sorted interval lists, joining any that overlap or touch.
---
--- Touching is the case worth naming: @<2@ and @>=2@ share no version, yet their
--- union is everything, so leaving them as two intervals would break canonicity
--- (and with it the derived 'Eq'). In cut terms both are the position
--- @Before 2@, so the test for "join these" is just @<=@.
+-- | Union. Ranges that touch join: @\<2@ and @>=2@ make every version.
 unionVersionSet :: VersionSet -> VersionSet -> VersionSet
+-- Merge the two sorted interval lists, joining any that overlap or touch.
+-- @<2@ and @>=2@ share no version, yet leaving them as two intervals would
+-- break canonicity, and with it 'Eq'. In cut terms both are the position
+-- @Before 2@, so the test for "join these" is just @<=@.
 unionVersionSet a b = fromCuts (coalesce (merge (cutsOf a) (cutsOf b)))
   where
     merge [] ys = ys
@@ -333,9 +331,10 @@ unionVersionSet a b = fromCuts (coalesce (merge (cutsOf a) (cutsOf b)))
     coalesce (i : rest) = i : coalesce rest
     coalesce [] = []
 
--- | Sweep both lists together, taking the overlap of the pair in hand and
--- advancing whichever interval ends first. Empty overlaps are dropped.
+-- | Intersection.
 intersectionVersionSet :: VersionSet -> VersionSet -> VersionSet
+-- Sweep both lists together, taking the overlap of the pair in hand and
+-- advancing whichever interval ends first. Empty overlaps are dropped.
 intersectionVersionSet a b = fromCuts (go (cutsOf a) (cutsOf b))
   where
     go [] _ = []
@@ -346,11 +345,11 @@ intersectionVersionSet a b = fromCuts (go (cutsOf a) (cutsOf b))
       where
         overlap = (laterCut lo1 lo2, earlierCut hi1 hi2)
 
--- | Complement: the gaps between the intervals, plus the tails at either end.
---
--- Consecutive gaps are separated by the non-empty interval that lies between
--- them, so the result is canonical without any coalescing pass.
+-- | Every version the set does not hold.
 complementVersionSet :: VersionSet -> VersionSet
+-- The gaps between the intervals, plus the tails at either end. Consecutive
+-- gaps are separated by the non-empty interval that lies between them, so the
+-- result is canonical without any coalescing pass.
 complementVersionSet vs = fromCuts (go (Cut version0 Before) (cutsOf vs))
   where
     go prev []             = [(prev, Unbounded)]
@@ -362,10 +361,10 @@ complementVersionSet vs = fromCuts (go (Cut version0 Before) (cutsOf vs))
 instance Semigroup VersionSet where
     (<>) = unionVersionSet
 
--- | Version sets as the solver's sets. 'difference' goes through
--- 'complementVersionSet', which a version set has because versions have a
--- lowest one and no highest.
+-- | Version sets as a domain's sets.
 instance SetOps VersionSet where
+    -- 'difference' goes through 'complementVersionSet', which a version set
+    -- has because versions have a lowest one and no highest.
     empty = emptyVersionSet
     intersect = intersectionVersionSet
     union = unionVersionSet
@@ -403,9 +402,10 @@ disjointVersionSet a b = go (cutsOf a) (cutsOf b)
         | hi2 <= lo1 = go xs ys'
         | otherwise = False
 
--- | Membership: @v@ lies in an interval iff the interval starts at or before
--- @Before v@ and ends at or after @After v@.
+-- | Does the set hold this version?
 contains :: VersionSet -> Version -> Bool
+-- @v@ lies in an interval iff the interval starts at or before @Before v@ and
+-- ends at or after @After v@.
 contains vs v = any inside (cutsOf vs)
   where
     inside (lo, hi) = lo <= Cut v Before && Cut v After <= hi
