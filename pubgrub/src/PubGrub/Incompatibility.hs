@@ -13,18 +13,20 @@
 module PubGrub.Incompatibility
     ( -- * The domain
       Domain (..)
-    , MergeRule (..)
-    , noMerging
       -- * Incompatibilities
     , Incompatibility (..)
     , Cause (..)
-    , incompGet
-    , noValues
-    , isSeed
       -- * Building one
-    , incompatibility
     , seed
     , fact
+    , incompatibility
+    , noValues
+      -- * Reading one
+    , incompGet
+    , isSeed
+      -- * Merging
+    , MergeRule (..)
+    , noMerging
       -- * Resolution
       -- | The step conflict resolution derives a new incompatibility with. A
       -- formatter's tests can build a derivation by hand with 'priorCause', and

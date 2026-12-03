@@ -10,8 +10,10 @@
 --   provider over an index, merging facts, explanations in a domain's words,
 --   watching the search, releasing a lock), see the recipes in
 --   "PubGrub.Cookbook".
--- * For what each name means, read on: the sections below are the reference,
---   and the modules they come from say more.
+-- * For what each name means, read on. Everything hangs off 'solve': the
+--   sections below take its arguments and its result in turn.
+--   "PubGrub.Report", "PubGrub.Derivation", "PubGrub.Version" and
+--   "PubGrub.VersionSet" are linked from their sections, not repeated.
 --
 -- = How the solver sees a problem
 --
@@ -54,10 +56,7 @@
 --
 -- * "PubGrub.Incompatibility": the domain, incompatibilities and their causes.
 -- * "PubGrub.Term" and "PubGrub.SetOps": terms, and the set operations a
---   domain's sets provide. The class is re-exported here and its methods are
---   not, since @empty@, @union@ and @intersect@ are names every other set
---   library uses too: code that writes an instance or combines sets imports
---   "PubGrub.SetOps" for them.
+--   domain's sets provide.
 -- * "PubGrub.Provider": the provider and its contract.
 -- * "PubGrub.Solver": 'solve'.
 -- * "PubGrub.Derivation" and "PubGrub.Report": reading a failure, and writing
@@ -67,35 +66,55 @@
 --
 -- The domain of Haskell packages is the @pubgrub-cabal@ package.
 module PubGrub
-    ( -- * The domain
-      Domain (..)
-    , MergeRule (..)
-    , noMerging
-      -- * Terms and incompatibilities
+    ( -- * Solving
+      solve
+    , SolveError (..)
+      -- * The domain
+    , Domain (..)
     , SetOps
-    , module PubGrub.Term
-    , Incompatibility (..)
-    , Cause (..)
-    , incompGet
-    , noValues
-    , isSeed
-    , incompatibility
+      -- | 'SetOps' is exported without its methods, because @empty@, @union@
+      -- and @intersect@ are names every other set library uses too. Code that
+      -- writes an instance or calls the methods imports "PubGrub.SetOps".
+
+      -- * Requests and facts
+    , Term (..)
     , seed
     , fact
+    , Incompatibility (..)
+    , Cause (..)
+    , incompatibility
+    , incompGet
+    , isSeed
+    , noValues
       -- * The provider
     , Provider (..)
-      -- * Solving
-    , solve
-    , SolveError (..)
-    , SolverMsg (..)
       -- * Reading a failure
-    , module PubGrub.Derivation
+      -- | 'reportConflict' writes the proof behind a 'NoSolution' as text, in
+      -- the words of a t'Formatter', which 'mkFormatter' builds from three
+      -- functions. 'conflictSet' gives the variables that took part in the
+      -- failure. The rest of these two modules is for a formatter with rules
+      -- of its own.
     , module PubGrub.Report
-      -- * Rendering
-    , Pretty (..)
+    , module PubGrub.Derivation
+      -- * Watching the search
+    , SolverMsg (..)
+      -- * Merging incompatibilities
+    , MergeRule (..)
+    , noMerging
       -- * Versions
     , module PubGrub.Version
     , module PubGrub.VersionSet
+      -- * Rendering
+    , Pretty (..)
+      -- * Operations on terms
+    , negateTerm
+    , anyTerm
+    , isTopTerm
+    , isBottomTerm
+    , intersectTerm
+    , unionTerm
+    , differenceTerm
+    , isEmptyTerm
     ) where
 
 import           PubGrub.Derivation
