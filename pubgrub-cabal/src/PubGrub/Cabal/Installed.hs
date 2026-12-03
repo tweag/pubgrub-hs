@@ -1,17 +1,21 @@
--- | The installed (boot) package world, from a compiler's global package db.
+-- | What is installed: the units a solve may use as they are.
 --
--- Indexes @[InstalledPkg]@ for what the provider needs of it: all installed
--- units of a package name, which become the 'UsePreInstalled' instances it may
--- offer ('installedInstancesOf'), and the unit graph, which says what choosing
--- one of them commits to ('closureEdges').
+-- Build an t'InstalledDb' with 'mkInstalledDb', one t'InstalledPkg' per unit, and
+-- pass __the same one__ to 'PubGrub.Cabal.Provider.mkExpand',
+-- 'PubGrub.Cabal.Provider.widenTo' and 'PubGrub.Cabal.Provider.constrainTo':
+-- a unit that a request's set holds and the provider's db does not is never
+-- offered. The rest of the module is what the provider reads of the db.
 module PubGrub.Cabal.Installed
-    ( InstalledPkg (..)
-    , InstalledDb(..)
+    ( -- * Saying what is installed
+      InstalledPkg (..)
+    , InstalledDb (..)
     , mkInstalledDb
+      -- * What the provider reads of it
     , installedInstancesOf
     , toPreInstalled
-    , InstalledEdge(..)
+    , InstalledEdge (..)
     , closureEdges
+      -- * Packages never built from source
     , nonReinstallablePackages
     , isNonReinstallable
     ) where
@@ -47,8 +51,22 @@ data InstalledDb = InstalledDb
     , idbByName :: Map PackageName [InstalledPkg]
     }
 
--- | Index a list of units. A unit id listed more than once keeps its last
--- entry, in both indexes, so that the two always describe the same units.
+-- | Index a list of units. Three things about the list decide what a solve
+-- does:
+--
+-- * __It must be closed under 'ipDepends'.__ A unit id that no entry has
+--   contributes no dependency, silently, so a unit chosen from a partial list
+--   is planned without it. A compiler's global package db read whole is
+--   closed.
+-- * __A unit in it is offered before any source release__ of its package,
+--   where the set still admits it, unless a
+--   'PubGrub.Cabal.Provider.Preference' names a release
+--   ('PubGrub.Cabal.Provider.mkExpand').
+-- * __The 'nonReinstallablePackages' have to be in it.__ They are never built
+--   from source, so a solve that needs @base@ and finds none here fails, and
+--   its proof says \"base is not installed and cannot be built from source\".
+--
+-- A unit id listed more than once keeps its last entry, in both indexes.
 mkInstalledDb :: [InstalledPkg] -> InstalledDb
 mkInstalledDb pkgs =
     InstalledDb
@@ -91,28 +109,17 @@ data InstalledEdge = InstalledEdge
     }
     deriving (Eq, Show)
 
--- | Every dependency edge in the reflexive-transitive closure of a unit.
+-- | Every dependency edge among a unit and all it depends on, directly or
+-- not: what choosing the unit commits a plan to.
 --
--- An installed unit is a compiled artifact linked against exactly these units,
--- transitively: none of it is a search question. Emitting the whole edge set
--- when the unit is chosen lets unit propagation chain through the closure in a
--- single fixpoint, instead of learning one hop per decision.
---
--- Each edge names its /own/ depender, not the unit the walk started from, so
--- every edge is a genuine direct dependency and reports about it stay true.
---
--- Deterministic: depth-first in the order @ipDepends@ lists them, each unit
--- expanded once. The visited set keeps the walk finite on a cycle (GHC's db is
--- a DAG; this is defensive). An edge between two units of one package is
--- dropped, a unit depending on itself included: an incompatibility whose two
--- terms name the same package collapses to a single bogus term, which bans the
--- unit just chosen. The solver has one variable per package name, so a unit
--- of a package's sublibrary is not modelled as an instance of its own.
---
--- A 'UnitId' absent from the db contributes no edge. That is vacuous for a db
--- read whole from the global package db, whose units depend only on each other,
--- and is where dependencies would go missing silently if a db were assembled from
--- several package dbs.
+-- * Each edge names its /own/ depender, not the unit the walk started from, so
+--   every edge is a direct dependency.
+-- * An edge between two units of one package is dropped, a unit depending on
+--   itself included: both ends are one solver variable, and the fact would ban
+--   the unit just chosen.
+-- * A 'UnitId' absent from the db contributes no edge ('mkInstalledDb').
+-- * The order is deterministic: depth first, in the order 'ipDepends' lists
+--   them, each unit expanded once, so a cycle ends.
 closureEdges :: InstalledDb -> UnitId -> [InstalledEdge]
 closureEdges db root = go (Set.singleton root) (lookupUnit root)
   where

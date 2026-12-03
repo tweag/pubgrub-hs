@@ -1,14 +1,17 @@
--- | The values a 'PubGrub.Cabal.Var' takes, and sets of them.
+-- | The values a 'PubGrub.Cabal.Var' takes, sets of them, and the entry of a
+-- plan.
 --
 -- A package variable takes an 'Instance'; a flag variable takes a 'Bool'. A
--- value is therefore a sum, 'Value'. A /set/ of values is not: the subsets of
+-- value is therefore a sum, 'Value'. A caller mostly meets values folded
+-- together: 'PubGrub.Cabal.foldFlags' turns the solver's answer into one
+-- 'Resolved' per package.
+--
+-- A /set/ of values is not a sum: the subsets of
 -- @A + B@ are the pairs of a subset of @A@ and a subset of @B@, so t'ValueSet'
 -- is the product of an 'InstanceSet' and a t'BoolSet'. Every set operation is
 -- componentwise and total, with no case for sets \"of different kinds\" — a
 -- package variable's set simply has an empty flag component, and a flag
--- variable's set an empty instance component. 'InstanceSet' is the same shape
--- one level down: the installed units and the source range are the two halves
--- of a set over @PreInstalled + Version@.
+-- variable's set an empty instance component.
 module PubGrub.Cabal.Value
     ( -- * Values
       Value (..)
@@ -118,8 +121,7 @@ instance SetOps ValueSet where
     isSubsetOf (ValueSet a b) (ValueSet a' b') = a `isSubsetOf` a' && b `isSubsetOf` b'
     isDisjoint (ValueSet a b) (ValueSet a' b') = a `isDisjoint` a' && b `isDisjoint` b'
 
--- | No values. @Negative emptyValueSet@ is the always-true term ⊤ for any
--- variable; @Positive emptyValueSet@ is the never-true term ⊥.
+-- | No values.
 emptyValueSet :: ValueSet
 emptyValueSet = ValueSet emptyInstanceSet neitherValue
 

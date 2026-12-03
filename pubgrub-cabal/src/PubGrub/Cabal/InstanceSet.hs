@@ -1,10 +1,7 @@
 -- | A package's instances, and sets of them.
 --
 -- An instance is one concrete way of having a package: a specific pre-installed
--- unit, or a source release. Flags are not part of an instance: an automatic
--- flag is a solver variable of its own ('PubGrub.Cabal.FlagVar'), decided
--- beside the version, and a manual flag is fixed before the solver sees the
--- release.
+-- unit, or a source release. Flags are not part of it ('PubGrub.Cabal.Flag').
 --
 -- A set of instances has two halves, represented differently because they
 -- differ in kind. The installed half is /extensional/: the installed database is
@@ -14,15 +11,19 @@
 -- than a list of them, and never enumerated. Both halves are canonical, so the
 -- set has a lawful 'Eq' and 'Ord', every operation is exact, and 'isEmpty'
 -- answers both ways.
+--
+-- Filling the installed half takes the installed database, so the function
+-- from a version range to a set is 'PubGrub.Cabal.Provider.widenTo', not one
+-- of the functions here.
 module PubGrub.Cabal.InstanceSet
-    ( HasVersion (..)
-    , Instance (..)
+    ( Instance (..)
     , InstanceSet (..)
     , emptyInstanceSet
     , sourceInstances
     , singletonInstance
     , memberInstance
     , isEveryVersion
+    , HasVersion (..)
     ) where
 
 import           Data.Set                   (Set)
@@ -36,9 +37,9 @@ import qualified PubGrub.Cabal.VersionSet   as VersionSet
 import           PubGrub.Pretty             (Pretty (..))
 import           PubGrub.SetOps             (SetOps (..))
 
--- | A pre-installed unit carries a version, and so does an 'Instance' — this is
--- what lets the 'PubGrub.Provider.Provider' turn a @.cabal@ dependency's
--- 'VersionSet' into the corresponding set of instances.
+-- | The version of an installed unit or of an instance.
+-- 'PubGrub.Cabal.Provider.widenTo' reads it to find the installed units a
+-- range admits.
 class HasVersion a where
     version :: a -> Version
 
@@ -83,12 +84,16 @@ instance SetOps InstanceSet where
     isSubsetOf a b = isInstalled a `Set.isSubsetOf` isInstalled b && isSource a `isSubsetOf` isSource b
     isDisjoint a b = isInstalled a `Set.disjoint` isInstalled b && isSource a `isDisjoint` isSource b
 
--- | The empty instance set. @Negative emptyInstanceSet@ is the always-true
--- term ⊤; @Positive emptyInstanceSet@ is the never-true term ⊥.
+-- | The empty instance set.
 emptyInstanceSet :: InstanceSet
 emptyInstanceSet = InstanceSet Set.empty VersionSet.emptyVersionSet
 
--- | The source releases in a range, and no installed unit.
+-- | The source releases in a range, and __no installed unit__: the set of a
+-- lock entry, or of anything that must be built. For a dependency's or a
+-- target's range use 'PubGrub.Cabal.Provider.widenTo', which adds the
+-- installed units the range admits; without them an installed package is
+-- rebuilt, and a package that is only ever installed, such as @base@, has no
+-- instance at all.
 sourceInstances :: VersionSet -> InstanceSet
 sourceInstances = InstanceSet Set.empty
 
