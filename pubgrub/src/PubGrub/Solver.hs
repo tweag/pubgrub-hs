@@ -326,12 +326,19 @@ conflictResolution logA = loop
 
 -- | Why 'solve' found no solution. Only 'NoSolution' is a verdict on the
 -- problem; the others say the solve was given something it cannot work with.
+--
+-- These are the mistakes the solver catches. It takes the rest on trust: that
+-- the set operations mean what they say ('PubGrub.SetOps.SetOps'), that each
+-- fact the provider states is true of every solution and has at most one
+-- negative term ('PubGrub.Provider.expand'), and that a merge rule keeps the
+-- law of t'PubGrub.Incompatibility.MergeRule'. A solve that breaks one of
+-- these is not refused, and its answer cannot be relied on.
 data SolveError v
-    = -- | There is none. The incompatibility is the end of the proof: normally
-      -- one with no terms, which can never be satisfied, derived from the seeds
-      -- and from facts the provider stated. Its 'PubGrub.Incompatibility.Cause'
-      -- tree is the argument for why; "PubGrub.Report" writes it out and
-      -- "PubGrub.Derivation" reads it.
+    = -- | There is none. The incompatibility is the root of the proof
+      -- ('PubGrub.Incompatibility.Cause'): normally one with no terms, which
+      -- is always violated, derived from the seeds and from facts the provider
+      -- stated. 'PubGrub.Report.reportConflict' writes the proof out, and
+      -- 'PubGrub.Derivation.conflictSet' gives the variables in it.
       NoSolution (Incompatibility v)
     | -- | This seed is not a request or a constraint: its cause is not
       -- 'PubGrub.Incompatibility.Seed', or it has more or fewer than one term;
@@ -390,22 +397,18 @@ deriving stock instance (Show (v), Show (ValueOf v), Show (SetOf v), Show (FactO
 -- | Solve: find a value for every variable the request needs, or prove that
 -- there is none.
 --
--- The seeds are the request, incompatibilities whose cause is
--- 'PubGrub.Incompatibility.Seed': @{p: Negative s}@ asks for @p@ to have a
--- value in @s@, and @{p: Positive f}@ forbids @p@ the values in @f@ (see
--- t'Incompatibility'). Those are the only two shapes: a seed with any other
--- cause, or with more or fewer than one term, is answered with 'BadSeed'
--- before the search starts. The solver alternates two steps. It derives
--- everything that what it knows implies about each variable; then, of the
--- variables that must have a value and have none yet, it takes the one the
--- search reached first, and asks the provider for a value
--- ('PubGrub.Provider.expand'). The requested variables come first, in the
--- order of the seeds. When no variable is left without a value, the solve is
--- done; when a conflict rests on the seeds alone, there is no solution.
---
 -- The answer maps each variable the solver decided to its value: those the
 -- request requires, directly or through what the provider stated. A variable
 -- nothing requires is not in it.
+--
+-- The seeds are the request, each built with 'PubGrub.Incompatibility.seed'.
+-- One of any other shape is answered with 'BadSeed' before the search starts.
+--
+-- The solver chooses which variable to decide next, and the caller cannot: of
+-- the variables that must have a value and have none yet, it takes the one the
+-- search reached first, and asks the provider for a value
+-- ('PubGrub.Provider.expand'). The requested variables come first, in the
+-- order of the seeds.
 --
 -- The first argument receives a 'SolverMsg' at each step, a @LogAction@ from
 -- co-log-core; 'mempty' discards them.
