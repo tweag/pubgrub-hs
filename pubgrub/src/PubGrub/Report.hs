@@ -1,71 +1,33 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Rendering a failed resolution as a human-readable proof, over any 'Domain'.
+-- | Writing the proof behind a failed solve as text.
 --
--- A terminal t'Incompatibility' carries the 'Cause' tree that produced it, which
--- is all this module needs: 'reportConflict' replays that tree as PubGrub's
--- argument for why no solution exists, one line per step it keeps, ending
--- \"So, because …, version solving failed\".
+-- A failed 'PubGrub.Solver.solve' answers @'PubGrub.Solver.NoSolution' root@,
+-- and @'reportConflict' formatter root@ is the proof that there is no
+-- solution, one sentence to a line. The t'Formatter' holds the domain's words;
+-- 'mkFormatter' makes one from three functions. "PubGrub.Tutorial" writes a
+-- first one, and "PubGrub.Cookbook" one with a rule of its own.
 --
--- == What is fixed and what is the domain's
---
--- The wording is the domain's; the /shape/ of the argument is fixed: which
--- steps get a line, which are skipped, where a line number is minted and where
--- a blank line falls. The shape is here, written once. The words come from a
--- t'Formatter' the domain supplies (what a fact says, what a /hole/, a set of
--- values in which the provider had nothing, says, and what a set of terms
--- concludes), together with any rules of its own that say a step in fewer
--- lines than the standard cases would, and a pass over the tree before the walk
--- begins.
---
--- == How the proof is made
---
--- The walker visits each derived step and writes one line for it: a
--- connective, a __premise__, and what the step concludes. The premise is what
--- varies, and it is chosen by a __rule__ — the first of the line rules to fire.
--- A rule is a @do@ block in 'Maybe', written in the vocabulary of
--- "PubGrub.Derivation": each line reads a view of the tree or states a guard,
--- and the last says the premise and names the sub-derivation, if any, the line
--- continues (@Line@). Two facts named together in one premise are joined by a
--- second table, the clause rules, in the same language.
---
--- Two rules keep the proof short, and both are PubGrub's own. Neither is
--- cosmetic: a proof is only useful if it is read to the end, and the naive
--- replay of the derivation tree — one line per derived incompatibility, each
--- naming one external fact — is too long for that.
---
---  * __A chain of two external facts is one sentence__: a domain's clause rules.
---    Where a dependency's dependee is the depender of the next, the proof writes
---    \"@foo@ depends on @bar@ /which depends on/ @baz@\" rather than naming
---    @bar@ twice, and where two facts share a depender it writes \"depends on
---    /both/ X and Y\". What a dependency is, the core does not know, so these
---    rules belong to the domain's t'Formatter'.
---
---  * __Every other derived step is skipped__. Where a step's derived cause has
---    a single derived cause of its own, that intermediate /conclusion/ is left
---    out and both external facts are named in one line. Most derivation graphs
---    are linear chains, so this halves them without losing anything a reader
---    needs.
---
--- == Line numbers are for joins only
---
--- A line is numbered only if a later line refers back to it, and in a linear
--- chain none does. A number is given only at a step with two derived causes,
--- so a proof that never branches carries no numbers at all.
---
--- A sub-derivation that two steps share is explained twice rather than
--- referred to: an t'Incompatibility' has no identity to recognise it by.
+-- The wording is the domain's and the argument is the library's: which steps
+-- get a line, which are skipped, where a line is numbered and where a blank
+-- line falls (the last section of this page says how). A domain changes that
+-- only through its t'Formatter': rules that say a step in fewer lines than the
+-- standard ones would ('clauseRules', 'lineRules'), and a pass over the
+-- derivation before it is written ('prepare').
 module PubGrub.Report
-    ( -- * The domain's words
-      Formatter (..)
+    ( -- * Writing the proof
+      reportConflict
     , mkFormatter
+      -- * The formatter in full
+    , Formatter (..)
     , Line (..)
-    , leaf
+      -- * Sentences for a formatter
     , summaryWith
+    , leaf
     , listing
     , anyOf
-      -- * The proof
-    , reportConflict
+      -- * How the proof is made
+      -- $shape
     ) where
 
 import           Data.List               (unsnoc)
@@ -79,6 +41,35 @@ import           PubGrub.Derivation      (Rule, bothDerived, bothExternal,
 import           PubGrub.Incompatibility (Cause (..), Domain (..),
                                           Incompatibility (..))
 import           PubGrub.Term            (Term (..))
+
+-- $shape
+--
+-- The walker visits each derived step and writes one line for it: a
+-- connective, a __premise__, and what the step concludes. The premise is what
+-- varies, and it is chosen by a __rule__ — the first of the line rules to fire.
+-- A rule is a @do@ block in 'Maybe', written in the vocabulary of
+-- "PubGrub.Derivation": each line reads a view of the tree or states a guard,
+-- and the last says the premise and names the sub-derivation, if any, the line
+-- continues (@Line@). Two facts named together in one premise are joined by a
+-- second table, the clause rules, in the same language.
+--
+-- One rule keeps the proof short, and it is PubGrub's own. It is not
+-- cosmetic: a proof is only useful if it is read to the end, and the naive
+-- replay of the derivation tree — one line per derived incompatibility, each
+-- naming one external fact — is too long for that. __Every other derived step
+-- is skipped__. Where a step's derived cause has a single derived cause of its
+-- own, that intermediate /conclusion/ is left out and both external facts are
+-- named in one line. Most derivation graphs are linear chains, so this halves
+-- them without losing anything a reader needs.
+--
+-- == Line numbers are for joins only
+--
+-- A line is numbered only if a later line refers back to it, and in a linear
+-- chain none does. A number is given only at a step with two derived causes,
+-- so a proof that never branches carries no numbers at all.
+--
+-- A sub-derivation that two steps share is explained twice rather than
+-- referred to: an t'Incompatibility' has no identity to recognise it by.
 
 -- --------------------------------------------------------------------------
 -- The domain's words
@@ -108,7 +99,10 @@ data Formatter v = Formatter
       -- steps it covers with 'PubGrub.Incompatibility.priorCauseTerms'
     , clauseRules :: [Rule (Incompatibility v, Incompatibility v) Text]
       -- ^ the domain's ways of saying two external facts as one premise, tried
-      -- in order; the fallback names them side by side
+      -- in order: \"@foo@ depends on @bar@ which depends on @baz@\" where one
+      -- dependency's dependee is the next one's depender, say. With none, or
+      -- when none fires, the two facts are named side by side, joined by
+      -- \"and\"
     }
 
 -- | A formatter from the domain's three sentences, with no rules of its own:
@@ -202,7 +196,14 @@ anyOf = T.intercalate " or "
 -- The proof
 -- --------------------------------------------------------------------------
 
--- | Render an incompatibility and its derivation as a human-readable proof.
+-- | The proof that there is no solution, as text: one sentence to a line,
+-- in the formatter's words, ending \"So, because …, version solving failed.\"
+-- Give it the incompatibility of a 'PubGrub.Solver.NoSolution' and no other:
+-- the last line concludes failure whatever the incompatibility says. For what
+-- one the solver learned says, use 'sayTerms' on its terms.
+--
+-- An incompatibility that was not derived has no proof to write: the answer
+-- is that one fact as the formatter says it, a fragment with no full stop.
 reportConflict :: Domain v => Formatter v -> Incompatibility v -> Text
 reportConflict fmt root0
     | isDerived root = render (reverse (outLines (derived fmt True root (Out [] 1))))
