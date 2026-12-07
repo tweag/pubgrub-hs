@@ -14,10 +14,10 @@
 --
 -- Reading one release costs a @parseGenericPackageDescription@, measured at
 -- __2.0 ms and ~7.7 MB of allocation__ against __0.019 ms__ to flatten the
--- result, a ratio of about 106 : 1 (@prototype\/IndexBench.hs@). Generation-time
+-- result, a ratio of about 106 : 1. Generation-time
 -- depender collapsing (@references\/pubgrub.md:456@) has to read a release's
 -- neighbours to learn what they declare, and at 2 ms a read it took @pandoc@
--- from 167 reads to 2834.
+-- from 167 reads to 2873.
 --
 -- Decoding an entry from here is __0.073 ms__, 27x cheaper than parsing, which
 -- makes that walk affordable.
@@ -28,7 +28,7 @@
 -- ('PubGrub.Cabal.Flatten.envConfVar'), and buildability also resolves
 -- @pkgconfig-depends@ against its @pkg-config@ database. A store of /flattened/
 -- dependencies would be silently wrong the day someone upgrades GHC or installs
--- @libpq@. Flattening is 0.5% of the cost, so it stays live and only the parse
+-- @libpq@. Flattening is under 1% of the cost, so it stays live and only the parse
 -- is cached. One store then survives toolchain changes, and serves either
 -- flag model.
 --

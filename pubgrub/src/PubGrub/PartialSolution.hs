@@ -59,7 +59,7 @@ data Assignment v = Assignment
     }
 
 -- | Why an assignment is in the partial solution, and what it asserts: a
--- decision (a freely chosen singleton instance) or a derivation (a term forced
+-- decision (a freely chosen value) or a derivation (a term forced
 -- by unit propagation, with the incompatibility that forced it).
 --
 -- The two shapes are a sum /inside/ the record rather than two constructors of

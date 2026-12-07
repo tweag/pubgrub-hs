@@ -354,7 +354,7 @@ import           PubGrub
 --
 -- 'solve' sends a 'SolverMsg' for each step of the search to the @LogAction@ it
 -- is given, from co-log-core, and the provider runs in the same monad. To print
--- the steps, solve in 'IO' with @LogAction (mapM_ T.putStrLn . describe)@. To
+-- the steps, solve in 'IO' with @LogAction (mapM_ Data.Text.IO.putStrLn . describe)@. To
 -- collect them, solve in a monad that can, such as a pair with a list, and lift
 -- the provider into it:
 --

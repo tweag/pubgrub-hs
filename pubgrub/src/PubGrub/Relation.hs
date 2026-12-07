@@ -16,7 +16,7 @@ import           PubGrub.Term            (Term (..))
 
 
 -- | How a term stands relative to a reference term (both about the same
--- package). This is the primitive unit propagation reads off the partial
+-- variable). This is the primitive unit propagation reads off the partial
 -- solution.
 data Relation
     = -- | @subject ⊆ reference@: the reference already holds.
@@ -28,7 +28,7 @@ data Relation
     deriving (Eq, Show)
 
 -- | Relation of @subject@ (typically what the partial solution has derived so
--- far for a package) to @reference@ (a term from an incompatibility). Both
+-- far for a variable) to @reference@ (a term from an incompatibility). Both
 -- tests are emptiness tests, so no equality on payloads is needed — and no
 -- reliance on canonical representations either. Against a negative reference,
 -- an exact subject either avoids the set or lands in it; a negative subject is

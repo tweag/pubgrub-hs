@@ -249,10 +249,11 @@ unitPropagation logA pending store0 ps0 = settle pending IntSet.empty store0 ps0
         Nothing -> settle IntSet.empty actionable store ps
         Just i -> case psRelation ps i of
             ISatisfied -> do
-                -- 'conflictResolution' is pure, so both of its events are logged
-                -- from here: the conflict before it runs, and the level it landed
-                -- on after. A terminal conflict logs the first and not the second,
-                -- which is the right shape — nothing was backtracked to.
+                -- 'conflictResolution' logs only its resolution steps, so the
+                -- events around it are logged from here: the conflict before it
+                -- runs, and what it learned and the level it landed on after. A
+                -- terminal conflict logs the first and not the others, which is
+                -- the right shape — nothing was learned or backtracked to.
                 logA <& Conflict i
                 conflictResolution logA i ps >>= \case
                     Left err ->
@@ -260,7 +261,7 @@ unitPropagation logA pending store0 ps0 = settle pending IntSet.empty store0 ps0
                     Right (almostVar, rootCause, (moved, ps')) -> do
                         logA <& Learned rootCause
                         -- 'Backtracked' carries only a level, which does not
-                        -- determine @d@, so the message's type is annotated.
+                        -- determine @v@, so the message's type is annotated.
                         logA <& (Backtracked (psLevel ps') :: SolverMsg v)
                         -- Only the clauses of the variables the backtrack
                         -- moved, the learned clause (which is the conflict's

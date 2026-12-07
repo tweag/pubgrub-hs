@@ -39,9 +39,11 @@ tests =
             -- v2's only entry (t=150) survives at cutoff 180; v1's in-force entry is
             -- at 100. So the state the run is really at is 150, not 100.
             at (Just 180) @?= Right (Just 150, [(v 1, 11), (v 2, 21)])
-        , testCase "the revisions after the one in force are skipped, not misread" $
-            -- Three revisions of v1 and then v2: if the skip were off by a byte,
-            -- v2 would not decode, or would decode wrongly.
+        , testCase "the revisions newer than the one in force are read past, not misread" $
+            -- v1's oldest revision is in force, so the two newer ones are read and
+            -- passed over and nothing is skipped; v2 is then read from where they
+            -- left off, or would not decode. The skip is exercised at 250 and at
+            -- the head.
             at (Just 100) @?= Right (Just 100, [(v 1, 11)])
         , testCase "versions out of order fail to decode rather than build a bad set" $
             case decode Nothing (name, [(v 2, [(100, 1)]), (v 1, [(100, 2)])]) of

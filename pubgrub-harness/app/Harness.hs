@@ -282,7 +282,8 @@ keyValues = map split . T.words
     split w = let (k, v) = T.breakOn "=" w in (k, T.drop 1 v)
 
 -- | The provider's closing line, matched by name and not by field position, as
--- @bench/summarise.awk@ does: the line has gained a clause twice.
+-- @bench/summarise.awk@ does: a clause added to the line would otherwise shift
+-- every field after it.
 parseReads :: Text -> Maybe Reads
 parseReads l
     | "read " `T.isPrefixOf` l && ".cabal files" `T.isInfixOf` l =

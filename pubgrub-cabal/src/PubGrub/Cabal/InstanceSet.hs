@@ -1,7 +1,8 @@
 -- | A package's instances, and sets of them.
 --
 -- An instance is one concrete way of having a package: a specific pre-installed
--- unit, or a source release. Flags are not part of it ('PubGrub.Cabal.Flag').
+-- unit, or a source release. Flags are not part of it: each is a variable of
+-- its own, 'PubGrub.Cabal.FlagVar'.
 --
 -- A set of instances has two halves, represented differently because they
 -- differ in kind. The installed half is /extensional/: the installed database is

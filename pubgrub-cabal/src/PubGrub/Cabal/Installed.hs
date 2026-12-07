@@ -35,8 +35,8 @@ import           PubGrub.Cabal.PreInstalled     (PreInstalledPackage (..))
 import           PubGrub.Cabal.Version          (fromCabalVersion)
 
 -- | One installed unit, reduced to what the solver models: its id, name, version
--- and direct dependencies. The compiler's own 'Version' type, since it is the
--- db's spelling; 'toPreInstalled' converts.
+-- and direct dependencies. Cabal's 'Version' type, since it is the db's
+-- spelling; 'toPreInstalled' converts.
 data InstalledPkg = InstalledPkg
     { ipUnitId  :: UnitId
     , ipName    :: PackageName

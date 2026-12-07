@@ -270,7 +270,8 @@ derived fmt final inc out = case bothDerived inc of
                 (opening below <> premise <> ", " <> says inc)
                 (maybe out (\d -> derived fmt False d out) below)
         -- Not reached: a derived step either branches, chains or joins two
-        -- facts, and the last two rules of the table fire on any such step.
+        -- facts; a branch is handled above, 'twoFacts' fires on a join and
+        -- 'oneFact' on any chain step.
         Nothing -> emit (leaf fmt inc) out
   where
     -- The domain's rules go between the spec's case 3 and its case 2: a run

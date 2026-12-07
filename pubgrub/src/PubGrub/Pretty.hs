@@ -1,9 +1,8 @@
 -- | Compact rendering to 'Text', for messages and explanations: version sets
 -- as ranges, finite sets in braces, negative terms as @¬(…)@.
 --
--- It is separate from 'Show' on purpose. 'Show' stays derived and shows the
--- constructors as they are, which is what debugging wants; 'pretty' is what a
--- person reads.
+-- It is separate from 'Show' on purpose. 'Show' prints an expression that makes
+-- the value, which is what debugging wants; 'pretty' is what a person reads.
 module PubGrub.Pretty (Pretty (..), AsPretty (..)) where
 
 import           Data.Maybe         (fromMaybe)

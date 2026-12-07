@@ -248,9 +248,9 @@ data ReleaseSource m = ReleaseSource
 -- Three kinds of question arrive:
 --
 --  * __a flag__ ('FlagVar'): answered from the variable alone. The preferred
---    value, or else the declared default carried in the flag's identity
---    ('PubGrub.Cabal.Flag'), is offered first where the set admits it,
---    and the other value otherwise. No clause is stated: the clause that made
+--    value, or else the declared default that a t'PubGrub.Cabal.Flag' carries
+--    in its identity, is offered first where the set admits it, and the other
+--    value otherwise. No clause is stated: the clause that made
 --    the flag a goal, and the guarded dependencies that consult it, went out
 --    with its owner.
 --  * __a package__ ('PackageVar') with a 'Preference' the set admits: that
@@ -515,7 +515,8 @@ mkExpand logA preference installedDb source = expand'
     -- releases: the release's __slot__ ('withSlots'), or a wider span.
     --
     -- references/pubgrub.md:456 asks for identical dependencies of adjacent
-    -- versions of the depender to be /one/ incompatibility, "with an inclusive
+    -- versions of the depender to be /one/ incompatibility, and :464 gives its
+    -- depender range, "with an inclusive
     -- lower bound of the first version that has the dependency, and an
     -- exclusive upper bound of the first [version] that doesn't". Two mechanisms
     -- deliver it, and both run. 'spanningOccurrenceWith', below, reads the
@@ -622,7 +623,7 @@ mkExpand logA preference installedDb source = expand'
     -- Each neighbour tried costs a release read, so the walk is only as cheap
     -- as the 'ReleaseSource' makes a read. As a parse (2.0 ms and ~7.7 MB each)
     -- it took @pandoc@, a problem with a single conflict, from 167 reads to
-    -- 2834 and from 22.9 MB of residency to 81.0 MB (docs/DESIGN.md §5).
+    -- 2873 and from 22.6 MB of residency to 81.0 MB (docs/DESIGN.md §5).
     spanningOccurrenceWith admit pn v slot guard dep = do
         lo <- walk Set.lookupLT v
         hi <- walk Set.lookupGT v

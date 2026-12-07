@@ -258,7 +258,7 @@ request p s = seed (CauseRequest p s) (PackageVar p) (Negative (instanceSet s))
 -- @allowed@ alone (\"@v@ is constrained to @allowed@\"), so if the two disagree
 -- the proof misreports what was enforced. Both are arguments because a
 -- package's values include its installed units, which only an
--- 'PubGrub.Cabal.Installed.InstalledDb' knows.
+-- t'PubGrub.Cabal.Installed.InstalledDb' knows.
 -- 'PubGrub.Cabal.Provider.constrainTo' computes the complement for a package
 -- and 'flagConstraint' for a flag: call those, which are built from this.
 constraint :: Var -> ValueSet -> ValueSet -> Incompatibility Var
@@ -385,7 +385,7 @@ data MergeKey
     = MergeDep PackageName PackageName Guard InstanceSet
       -- ^ a dependency fact merges only with one under the /same/ guard, so
       -- the guard's terms are identical on both sides and the union argument
-      -- in 'PubGrub.Store' holds term for term
+      -- for merged clauses holds term for term
     | MergeDeclares PackageName Flag
       -- ^ two releases declaring the same flag: one clause over both
     | MergeUnbuildable PackageName Guard (NonEmpty UnbuildableReason)
@@ -407,15 +407,15 @@ mergeParts i = case incompCause i of
     _                                        -> Nothing
 
 -- | The clause of a key over a depender set, rebuilt through the constructor of
--- its kind so that the cause stays a leaf cause with the unioned term
--- ('PubGrub.Store' says why that matters).
+-- its kind so that the cause stays a leaf cause with the unioned term: a
+-- derived cause would be a proof line the merge exists to remove.
 mergeBuild :: MergeKey -> InstanceSet -> Incompatibility Var
 mergeBuild (MergeDep p q g depSet) s    = fromDependency p s g q depSet
 mergeBuild (MergeDeclares p f) s        = declaresFlag p s f
 -- Two unit clauses banning instances of the same package: ¬(p ∈ A) and
 -- ¬(p ∈ B) is ¬(p ∈ A∪B), so the union claims nothing new. Slots touch, so for
 -- runs of adjacent unbuildable releases the union is one contiguous range, which
--- is what references/pubgrub.md:476 asks to be stated.
+-- is what references/pubgrub.md:475 asks to be stated.
 mergeBuild (MergeUnbuildable p g why) s = unbuildable p s g why
 
 -- --------------------------------------------------------------------------

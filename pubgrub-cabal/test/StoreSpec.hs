@@ -101,7 +101,8 @@ slot lo next = sourceOnly (VersionSet.halfOpenVersionSet (v lo) (Just (v next)))
 slotFrom :: Int -> InstanceSet
 slotFrom lo = sourceOnly (VersionSet.halfOpenVersionSet (v lo) Nothing)
 
--- | A dependee set, the shape the provider's @widen@ produces: one cell, no pins.
+-- | A dependee set, the shape 'PubGrub.Cabal.Provider.widenTo' gives a package
+-- with no installed units.
 range :: Int -> Int -> InstanceSet
 range lo hi =
     sourceOnly
@@ -249,10 +250,8 @@ separateTests =
     , -- A @noValues@ ban is not a merge candidate. Unlike the unbuildable facts
       -- below it is minted by the /solver/, for the one range it happened to query,
       -- and no part of the spec asks for those to be collapsed; merging them would
-      -- be sound and simply is not done. Derived clauses are
-      -- excluded for a stronger reason: their terms have been through the algebra,
-      -- where the DNF stops being canonical and structural equality stops meaning
-      -- set equality.
+      -- be sound and simply is not done. Derived clauses are not facts at all, so
+      -- the merge rule has no key for them.
       testCase "bans are never merged, even for the same package" $ do
         let store =
                 insertClauses
@@ -426,11 +425,12 @@ denotesVersion s ver = VersionSet.contains (isSource s) ver
 -- | A dependency of @p@ on @p@ puts /two/ entries about one variable into
 -- 'fromDependency'. They have to be intersected, not overwritten.
 --
--- 'PubGrub.Store.mergeInto' rebuilds a merged clause through 'fromDependency', so
--- the shape matters here as well as at the provider, which is the other reason
--- this lives in this module. The provider does not emit such a fact at all
--- (@Bridge.Provider@, following cabal\'s @extendOpen@), so these tests are the
--- guard rather than the rule.
+-- The merge rule rebuilds a merged clause through 'fromDependency', so the
+-- shape matters here as well as at the provider, which is the other reason
+-- this lives in this module. The provider states a self-dependency only when
+-- the declared range excludes the release ('PubGrub.Cabal.Provider.mkExpand',
+-- following cabal\'s @Validate.merge@); where the range admits it, nothing is
+-- stated, as cabal\'s @extendOpen@ adds no edge.
 selfDepTests :: [TestTree]
 selfDepTests =
     [ testCase "the depender term survives, and the clause stays positive" $ do
@@ -447,8 +447,7 @@ selfDepTests =
                         ++ " term(s): "
                         ++ show [(p, negativeTerm t) | (p, t) <- ts]
                     )
-    , -- The regression proper. Overwriting instead of intersecting left
-      -- Overwriting instead of intersecting would leave @{p: Negative depSet}@ —
+    , -- Overwriting instead of intersecting would leave @{p: Negative depSet}@ —
       -- "p must be in depSet", asserted of every instance of p rather than of the
       -- ones the depender term named. On @lens@ that forces @lens ==1.7@ across a
       -- whole solve.

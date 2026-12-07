@@ -128,7 +128,8 @@ import           UnliftIO                                    (MonadIO (liftIO),
 -- carries the answer itself, so it always prints.
 --
 -- The trace defaults to /off/ so that a run can be timed without a terminal in
--- the measurement: @aeson '<2'@ emits 3396 lines with it and 179 without. Note
+-- the measurement: @aeson '<2'@ emits 1031 lines with it and 132 without, at
+-- the pinned index-state. Note
 -- that the saving is in the /rendering/, not in the solve — redirected to a
 -- file the two are the same speed within run-to-run noise. Turn it on with
 -- @-v@ when you want to watch or count the search.
@@ -287,7 +288,8 @@ count msg st = case msg of
 countInto :: IORef Stats -> LogAction App (SolverMsg Var)
 countInto ref = LogAction (\msg -> liftIO (atomicModifyIORef' ref (\st -> (count msg st, ()))))
 
--- | One line, all integers, read by the harness field by name. The read
+-- | One line of @key=value@ fields, read by the harness field by name. Every
+-- value is an integer except @depth@, the histogram as @k:c@ pairs. The read
 -- counters (parses, decodes, cache hits) are not here: the provider prints
 -- them on its own closing line, and that line is read by name too.
 --
@@ -385,7 +387,7 @@ parseTarget s = case eitherParsec s of
 --
 -- The proof's own headline names the request separately and does not go through
 -- here: it lists the requests the /proof/ reached, which is a smaller
--- set when a target resolved fine (see 'PubGrub.Report.reportHeadline').
+-- set when a target resolved fine (see 'PubGrub.Cabal.Report.reportHeadline').
 renderTargets :: [(PackageName, VersionRange)] -> String
 renderTargets = intercalate " and " . map one
   where

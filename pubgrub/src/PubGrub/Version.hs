@@ -64,6 +64,7 @@ mkVersion ns = Version spelled normal
         [] -> [0]
         ms -> ms
 
--- | The version @0@, the lowest there is. Every version set starts here.
+-- | The version @0@, the lowest there is: where a set with no lower bound
+-- starts.
 version0 :: Version
 version0 = Version [0] [0]

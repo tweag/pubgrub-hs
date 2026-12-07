@@ -9,7 +9,7 @@
 -- 'SolverSpec' and 'PaperSpec' build worlds without flags, so the search over
 -- flag values never runs there. What this module adds is the loop that closes
 -- over the flag variables: a release's automatic flags become goals of their
--- own ('PubGrub.Incompatibility.declaresFlag'), its guarded dependencies name
+-- own ('PubGrub.Cabal.declaresFlag'), its guarded dependencies name
 -- them, and the solver learns \"not this value\" and the provider offers the
 -- other.
 --

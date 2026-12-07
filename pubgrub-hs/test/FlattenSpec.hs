@@ -107,9 +107,7 @@ flag name def =
         ]
 
 -- | Flatten then evaluate at an assignment — the two primitives, composed the
--- way callers do. Deliberately not via 'flattenDeps': that convenience pins the
--- assignment to the declared defaults, which is the one thing some of these
--- tests need to vary.
+-- way callers do ('flattenDeps' over a parsed source).
 depsAtSrc :: FlagAssignment -> String -> IO [(String, VersionSet)]
 depsAtSrc flags src = do
     gpd <- gpdOf src
@@ -469,8 +467,9 @@ envTests =
             @?= [Lit True, Lit False, Lit True]
     ]
 
--- | 'componentDepsAtDefaults', the entry point the solver is fed, with every
--- flag treated as manual and fixed at its declared default.
+-- | 'componentDepsAtDefaults', what a solve under fixed flags reads (through its
+-- stored twin, 'componentDepsAtDefaultsStored'), with every flag treated as
+-- manual and fixed at its declared default.
 --
 -- These tests pin down that /nothing symbolic survives the flatten/: the guards
 -- come out as literals, so no flag can reach the solver however the result is
@@ -526,8 +525,8 @@ defaultedTests =
             @?= ["speedy"]
     , -- What 'PubGrub.Cabal.Provider' does with those literals, and why no other part of
       -- the pipeline has to handle them: the live group yields one candidate
-      -- assignment with /no/ pins, so the dependency is emitted with its flag
-      -- component unconstrained; the dead group yields none, and the provider
+      -- assignment with /no/ pins, so the dependency is stated under no flag at
+      -- all; the dead group yields none, and the provider
       -- drops a group whose expansion is empty.
       testCase "expandGuard turns the literals into an unpinned emission" $ do
         gpd <-
@@ -630,7 +629,8 @@ flagTests =
     , -- 'depsAt' takes the assignment on trust: 'evalCond' reads an unassigned
       -- flag as False rather than as its declared default, on the precondition
       -- that the assignment is total over the declared flags. A partial map,
-      -- such as a cell's pins, would silently select the wrong branch.
+      -- such as one disjunct of 'expandGuard', would silently select the wrong
+      -- branch.
       testCase "depsAt takes the assignment on trust: unassigned reads False" $ do
         let src =
                 pkg $

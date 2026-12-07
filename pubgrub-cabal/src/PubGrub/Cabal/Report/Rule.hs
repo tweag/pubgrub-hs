@@ -107,7 +107,7 @@ unions (s : ss) = Just (go s ss)
 sameTerm :: Term ValueSet -> Term ValueSet -> Bool
 sameTerm = (==)
 
--- | Two term maps naming the same packages, term for term the same.
+-- | Two term maps naming the same variables, term for term the same.
 sameTerms :: Map Var (Term ValueSet) -> Map Var (Term ValueSet) -> Bool
 sameTerms = (==)
 
@@ -124,7 +124,7 @@ mergeFacts = foldr step (Just Map.empty)
     sameWay (Negative x) (Negative y) = Just (Negative (x `union` y))
     sameWay _ _                       = Nothing
 
--- | Combine two term maps package by package, keeping the terms only one of
+-- | Combine two term maps variable by variable, keeping the terms only one of
 -- them names and failing the whole map where @f@ fails on a shared one.
 combineWith
     :: (Term ValueSet -> Term ValueSet -> Maybe (Term ValueSet))

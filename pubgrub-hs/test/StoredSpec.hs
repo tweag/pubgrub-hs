@@ -66,7 +66,8 @@ gpdOf src = case parseGPD (BL.pack src) of
     Right gpd -> pure gpd
     Left err  -> assertFailure ("could not parse the test .cabal: " <> show err)
 
--- | The two resolvers must agree with their description-taking counterparts,
+-- | The stored resolvers (dependencies, build tools, buildability) and the
+-- setup dependencies must agree with their description-taking counterparts,
 -- both directly off 'toStored' and after a trip through the codec.
 agrees :: String -> String -> TestTree
 agrees name src = testCase name $ do
@@ -138,8 +139,9 @@ tests =
                 , "library"
                 , "  build-depends: base >=4 && <5, containers"
                 ]
-        , -- Build tools and setup dependencies ride in the node data, not the
-          -- constraints, and have to survive the codec with their guards.
+        , -- Build tools ride in the node data with their guards, and setup
+          -- dependencies in a field of their own; neither is a constraint, and
+          -- both have to survive the codec.
           agrees "build tools, legacy build-tools and setup-depends" $
             unlines
                 [ "cabal-version: 2.4"

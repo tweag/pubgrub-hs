@@ -306,7 +306,7 @@ widenedRun =
     ]
 
 -- --------------------------------------------------------------------------
--- What is left alone
+-- Leaves, the headline, and layout
 -- --------------------------------------------------------------------------
 
 -- | The boot-package leaf. The bound that failed is only legible against the
@@ -512,6 +512,10 @@ styling =
     unlines' = foldr1 (\a b -> a ++ "\n" ++ b)
     stripEscapes = T.replace (T.pack "\ESC[1m") T.empty . T.replace (T.pack "\ESC[2m") T.empty . T.replace (T.pack "\ESC[0m") T.empty
 
+-- --------------------------------------------------------------------------
+-- What is left alone
+-- --------------------------------------------------------------------------
+
 untouched :: [TestTree]
 untouched =
     [ -- Two empty ranges do not make a sentence, and there is no dependency to
@@ -524,7 +528,7 @@ untouched =
     , -- The dependee's *whole* range being empty makes the union over the pivot ⊤,
       -- so the dependee entry drops out of the step's terms. Rebuilding from those
       -- terms would produce a dependency fact with no dependee range in it, and the
-      -- proof would never mention @q@ at all. 'PubGrub.Report.dependsOnNothing'
+      -- proof would never mention @q@ at all. 'PubGrub.Cabal.Report.dependsOnNothing'
       -- renders this case as "depends on …, which has no versions", which keeps
       -- the range.
       testCase "a wholly empty dependee range stays a derivation step" $ do

@@ -88,8 +88,8 @@ tests =
             edgesOf [unit "a" ["b"], unit "b" ["a"]] "a"
                 @?= [edge "a" "b", edge "b" "a"]
         , testCase "a self-dependency emits no edge" $
-            -- An incompatibility whose two terms name the same package
-            -- collapses to a single bogus term, so this must never be emitted.
+            -- Both ends are one solver variable, and the fact would ban the
+            -- unit just chosen.
             let es = edgesOf [unit "a" ["a", "b"], unit "b" []] "a"
              in do
                     assertBool "no self-edge" (all (uncurry (/=)) es)

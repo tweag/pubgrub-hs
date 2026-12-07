@@ -198,8 +198,8 @@ droppedStep root n = do
     guard (narrowedBelow v a || narrowedBelow v b)
     pure (p, n)
 
--- | The pivot of a step that dropped it: the one package both causes name and
--- the step does not. Every other package the causes share survives the step,
+-- | The pivot of a step that dropped it: the one variable both causes name and
+-- the step does not. Every other variable the causes share survives the step,
 -- intersected, so at most one is missing.
 dropped :: Incompatibility Var -> Incompatibility Var -> Incompatibility Var -> Maybe Var
 dropped n a b =

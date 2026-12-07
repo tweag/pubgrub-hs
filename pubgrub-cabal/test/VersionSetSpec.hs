@@ -251,7 +251,7 @@ tests =
             -- into a set again. Same set, and the same canonical
             -- /representation/, since 'Eq' is semantic equality only while the
             -- form stays canonical. Cabal's own canonicaliser is not the
-            -- reference: it orders @1.0@ below @1@, and this module does not.
+            -- reference: it orders @1@ below @1.0@, and this module holds them equal.
             --
             -- The round trip folds every range through this module's own
             -- union and intersection, so it cannot catch an operation that is

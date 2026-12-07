@@ -51,8 +51,8 @@ instances = [1 .. 3]
 sets :: [Set Int]
 sets = map Set.fromList [[2, 3], [1, 2], [2]]
 
--- | The incompatibilities a derivation can be caused by: unit bans (which
--- derive a negative term), \"no versions\" (positive), and real two-package
+-- | The incompatibilities a derivation can be caused by: unit requests (which
+-- derive a positive term), \"no versions\" (negative), and real two-package
 -- dependencies — so that deriving for a package the incompatibility does /not/
 -- mention (⊤, the term-absent case) is reachable too.
 incompatibilities :: [Incompatibility Pkg]
@@ -78,8 +78,8 @@ atIndex xs n = case drop (n `mod` max 1 (length xs)) xs of
 -- is meaningful without a shrink-hostile precondition.
 --
 -- Deciding a package twice is allowed on purpose: the solver never does it
--- (a decided package's term is a singleton, which is never inconclusive, so it
--- is never chosen again), but the caches should not depend on that.
+-- (it decides only what 'undecidedPositive' offers, which leaves out a decided
+-- package), but the caches should not depend on that.
 data Op
     = OpDecide Int Int
     | OpDerive Int Int
